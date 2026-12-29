@@ -52,119 +52,6 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // Canvas starfield particle system
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    let animationFrameId: number;
-    let particles: Array<{
-      x: number;
-      y: number;
-      size: number;
-      vx: number;
-      vy: number;
-      opacity: number;
-      twinkleSpeed: number;
-      twinkleDir: number;
-    }> = [];
-
-    let mouseX = window.innerWidth / 2;
-    let mouseY = window.innerHeight / 2;
-    let currentOffsetX = 0;
-    let currentOffsetY = 0;
-
-    const initParticles = (width: number, height: number) => {
-      const count = Math.min(150, Math.floor((width * height) / 8000));
-      particles = [];
-      for (let i = 0; i < count; i++) {
-        particles.push({
-          x: Math.random() * width,
-          y: Math.random() * height,
-          size: Math.random() * 1.5 + 0.5,
-          vx: (Math.random() - 0.5) * 0.1,
-          vy: (Math.random() - 0.5) * 0.1,
-          opacity: Math.random() * 0.8 + 0.2,
-          twinkleSpeed: 0.003 + Math.random() * 0.007,
-          twinkleDir: Math.random() > 0.5 ? 1 : -1,
-        });
-      }
-    };
-
-    const handleResize = () => {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-      initParticles(canvas.width, canvas.height);
-    };
-
-    const handleMouseMove = (e: MouseEvent) => {
-      mouseX = e.clientX;
-      mouseY = e.clientY;
-    };
-
-    window.addEventListener('resize', handleResize);
-    window.addEventListener('mousemove', handleMouseMove);
-    handleResize();
-
-    const animate = () => {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      const targetOffsetX = (mouseX - canvas.width / 2) * -0.04;
-      const targetOffsetY = (mouseY - canvas.height / 2) * -0.04;
-      currentOffsetX += (targetOffsetX - currentOffsetX) * 0.06;
-      currentOffsetY += (targetOffsetY - currentOffsetY) * 0.06;
-
-      for (let i = 0; i < particles.length; i++) {
-        const p = particles[i];
-
-        p.x += p.vx;
-        p.y += p.vy;
-
-        if (p.x < 0) p.x = canvas.width;
-        if (p.x > canvas.width) p.x = 0;
-        if (p.y < 0) p.y = canvas.height;
-        if (p.y > canvas.height) p.y = 0;
-
-        p.opacity += p.twinkleSpeed * p.twinkleDir;
-        if (p.opacity > 1) {
-          p.opacity = 1;
-          p.twinkleDir = -1;
-        } else if (p.opacity < 0.1) {
-          p.opacity = 0.1;
-          p.twinkleDir = 1;
-        }
-
-        const renderX = (p.x + currentOffsetX * p.size) % canvas.width;
-        const renderY = (p.y + currentOffsetY * p.size) % canvas.height;
-
-        ctx.fillStyle = `rgba(255, 255, 255, ${p.opacity})`;
-        ctx.beginPath();
-        ctx.arc(
-          renderX < 0 ? renderX + canvas.width : renderX, 
-          renderY < 0 ? renderY + canvas.height : renderY, 
-          p.size, 
-          0, 
-          Math.PI * 2
-        );
-        ctx.fill();
-      }
-
-      animationFrameId = requestAnimationFrame(animate);
-    };
-
-    animate();
-
-    return () => {
-      window.removeEventListener('resize', handleResize);
-      window.removeEventListener('mousemove', handleMouseMove);
-      cancelAnimationFrame(animationFrameId);
-    };
-  }, []);
 
   // Clean form errors when toggling views
   useEffect(() => {
@@ -404,73 +291,67 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
   };
 
   return (
-    <div className="relative min-h-[calc(100vh-4rem)] bg-black text-white font-sans overflow-x-hidden flex items-center justify-center py-12 px-4" id="user-profile">
-      {/* Dynamic Starfield Background */}
-      <canvas ref={canvasRef} className="fixed inset-0 w-full h-full pointer-events-none z-0" />
-
-      {/* Gentle visual overlay spotlight */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-slate-900/10 rounded-full blur-[140px] pointer-events-none z-0"></div>
-
+    <div className="relative min-h-[calc(100vh-4rem)] bg-teal-50 text-slate-900 font-sans overflow-x-hidden flex items-center justify-center py-12 px-4" id="user-profile">
       <div className="relative z-10 w-full max-w-md">
         {currentUser ? (
           // USER PROFILE LOGGED IN DASHBOARD
-          <div className="bg-[#0A0D14] rounded-2xl border border-white/10 overflow-hidden shadow-2xl relative">
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xl relative">
             {currentUser.isPremium && (
-              <div className="absolute top-4 right-4 bg-white text-black rounded-full p-1.5 shadow-md">
+              <div className="absolute top-4 right-4 bg-teal-600 text-slate-900 rounded-full p-1.5 shadow-md">
                 <Crown className="w-4 h-4 fill-black" />
               </div>
             )}
             
-            <div className="bg-white/[0.02] border-b border-white/5 p-8 text-center space-y-3">
-              <div className="w-20 h-20 bg-white/5 border border-white/20 text-white font-black rounded-full flex items-center justify-center text-3xl mx-auto shadow-lg">
+            <div className="bg-slate-50 border-b border-slate-200 p-8 text-center space-y-3">
+              <div className="w-20 h-20 bg-teal-50 border border-slate-200 text-slate-900 font-bold rounded-full flex items-center justify-center text-3xl mx-auto shadow-lg">
                 {currentUser.displayName ? currentUser.displayName.slice(0, 2).toUpperCase() : 'US'}
               </div>
               <div>
-                <h2 className="text-xl font-bold text-white tracking-tight">{currentUser.displayName || 'Healthcare Associate'}</h2>
-                <p className="text-slate-400 text-xs font-mono mt-0.5">{currentUser.email}</p>
+                <h2 className="text-xl font-bold text-slate-900 tracking-tight">{currentUser.displayName || 'Healthcare Associate'}</h2>
+                <p className="text-slate-600 text-xs font-mono mt-0.5">{currentUser.email}</p>
               </div>
-              <div className="inline-block px-3 py-0.5 bg-white/5 border border-white/10 rounded-full text-[10px] uppercase tracking-widest font-bold text-slate-300">
+              <div className="inline-block px-3 py-0.5 bg-teal-50 border border-slate-200 rounded-full text-xs   font-bold text-slate-600">
                 Level: {currentUser.role}
               </div>
             </div>
 
             <div className="p-8 space-y-6">
               {error && (
-                <div className="p-3.5 bg-red-950/20 border border-red-500/30 rounded-lg text-red-300 text-xs flex items-center gap-2">
+                <div className="p-3.5 bg-red-50 border border-red-200 rounded-lg text-red-800 text-xs flex items-center gap-2">
                   <ShieldAlert className="w-4 h-4 shrink-0" />
                   <span>{error}</span>
                 </div>
               )}
               {success && (
-                <div className="p-3.5 bg-white/5 border border-white/20 rounded-lg text-white text-xs flex items-center gap-2">
-                  <CheckCircle className="w-4 h-4 shrink-0 text-white" />
+                <div className="p-3.5 bg-teal-50 border border-slate-200 rounded-lg text-slate-900 text-xs flex items-center gap-2">
+                  <CheckCircle className="w-4 h-4 shrink-0 text-slate-900" />
                   <span>{success}</span>
                 </div>
               )}
 
               {/* Account Details */}
-              <div className="bg-white/[0.02] border border-white/10 p-4 rounded-xl space-y-3">
-                <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Session Metrics</h3>
+              <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl space-y-3">
+                <h3 className="text-xs font-bold text-slate-600  ">Session Metrics</h3>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <div className="text-[9px] text-slate-500 uppercase tracking-wider font-semibold">Registered</div>
-                    <div className="text-xs font-bold text-white mt-0.5">
+                    <div className="text-xs text-slate-500   font-semibold">Registered</div>
+                    <div className="text-xs font-bold text-slate-900 mt-0.5">
                       {new Date(currentUser.createdAt).toLocaleDateString()}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[9px] text-slate-500 uppercase tracking-wider font-semibold">AI Inquiries</div>
-                    <div className="text-xs font-bold text-white mt-0.5">{currentUser.apiUsageCount || 0}</div>
+                    <div className="text-xs text-slate-500   font-semibold">AI Inquiries</div>
+                    <div className="text-xs font-bold text-slate-900 mt-0.5">{currentUser.apiUsageCount || 0}</div>
                   </div>
                 </div>
               </div>
 
               {/* Subscription Details */}
-              <div className="border border-white/10 rounded-xl p-4 space-y-4 bg-white/[0.01]">
+              <div className="border border-slate-200 rounded-xl p-4 space-y-4 bg-white">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-white uppercase tracking-wider">Access Profile</span>
-                  <span className={`px-2.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-widest ${
-                    currentUser.isPremium ? 'bg-white text-black' : 'bg-white/10 text-slate-300'
+                  <span className="text-xs font-bold text-slate-900  ">Access Profile</span>
+                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold   ${
+                    currentUser.isPremium ? 'bg-teal-600 text-slate-900' : 'bg-teal-100 text-slate-600'
                   }`}>
                     {currentUser.isPremium ? 'Professional' : 'Free Tier'}
                   </span>
@@ -478,26 +359,26 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
 
                 {currentUser.isPremium ? (
                   <div className="space-y-4">
-                    <p className="text-xs text-slate-400 leading-relaxed font-light">
+                    <p className="text-xs text-slate-600 leading-relaxed font-light">
                       Professional premium unlocked! You have full access to continuous web-search grounding, high-fidelity diagram exports, and advanced AI clinical models.
                     </p>
                     <button
                       onClick={handleTogglePremium}
                       disabled={loading}
-                      className="w-full py-2 bg-transparent hover:bg-white hover:text-black border border-white text-white text-xs font-bold uppercase tracking-widest rounded transition-all duration-300 cursor-pointer"
+                      className="w-full py-2 border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-bold   rounded transition-all duration-300 cursor-pointer"
                     >
                       {loading ? 'Processing...' : 'Cancel Premium Access'}
                     </button>
                   </div>
                 ) : (
                   <div className="space-y-4">
-                    <p className="text-xs text-slate-400 leading-relaxed font-light">
+                    <p className="text-xs text-slate-600 leading-relaxed font-light">
                       Upgrade to Professional for unlimited inquiries, high-resolution clinical scans, and real-time CDC index grounding.
                     </p>
                     <button
                       onClick={handleTogglePremium}
                       disabled={loading}
-                      className="w-full py-2.5 bg-white text-black hover:bg-slate-200 text-xs font-bold uppercase tracking-widest rounded transition-all duration-300 cursor-pointer shadow-lg flex items-center justify-center gap-1.5"
+                      className="w-full py-2.5 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold   rounded transition-all duration-300 cursor-pointer shadow-lg flex items-center justify-center gap-1.5"
                     >
                       <Sparkles className="w-3.5 h-3.5 fill-black" />
                       <span>{loading ? 'Processing...' : 'Upgrade to Professional'}</span>
@@ -510,7 +391,7 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
               <div className="space-y-3 pt-2">
                 <button
                   onClick={handleLogout}
-                  className="w-full py-2.5 bg-white text-black hover:bg-slate-200 text-xs font-bold uppercase tracking-widest rounded transition-all duration-300 cursor-pointer flex items-center justify-center gap-1.5"
+                  className="w-full py-2.5 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold   rounded transition-all duration-300 cursor-pointer flex items-center justify-center gap-1.5"
                   id="logout-btn"
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -520,7 +401,7 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
                 <button
                   onClick={handleDeleteAccount}
                   disabled={loading}
-                  className="w-full py-2 bg-transparent hover:bg-red-950/20 text-slate-500 hover:text-red-400 border border-transparent hover:border-red-500/30 text-xs font-bold uppercase tracking-widest rounded transition-all duration-300 cursor-pointer flex items-center justify-center gap-1.5"
+                  className="w-full py-2 bg-transparent hover:bg-red-50 text-slate-500 hover:text-red-700 border border-transparent hover:border-red-500/30 text-xs font-bold   rounded transition-all duration-300 cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>{loading ? 'Processing...' : 'Delete Account'}</span>
@@ -531,18 +412,18 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
           </div>
         ) : (
           // AUTHENTICATION FORMS (SIGN UP / SIGN IN)
-          <div className="bg-[#0A0D14] p-8 rounded-2xl border border-white/10 shadow-2xl relative">
+          <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-xl relative">
             
             {/* Title / Header */}
             <div className="text-center space-y-2 mb-8">
-              <h2 className="text-3xl font-extrabold text-white tracking-tight uppercase">
+              <h2 className="text-3xl font-bold text-slate-900 tracking-tight ">
                 {isForgotPassword 
                   ? 'Reset Credentials' 
                   : isSignUp 
                     ? 'Create Account' 
                     : 'System Sign In'}
               </h2>
-              <p className="text-slate-400 text-xs tracking-wider uppercase font-light">
+              <p className="text-slate-600 text-xs   font-light">
                 {isForgotPassword 
                   ? 'Instruction links will trigger reset emails' 
                   : isSignUp 
@@ -553,14 +434,14 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
 
             {/* Error & Success indicators */}
             {error && (
-              <div className="mb-6 p-3.5 bg-red-950/20 border border-red-500/30 rounded-lg text-red-300 text-xs flex items-center gap-2">
+              <div className="mb-6 p-3.5 bg-red-50 border border-red-200 rounded-lg text-red-800 text-xs flex items-center gap-2">
                 <ShieldAlert className="w-4 h-4 shrink-0" />
                 <span>{error}</span>
               </div>
             )}
             {success && (
-              <div className="mb-6 p-3.5 bg-white/5 border border-white/20 rounded-lg text-white text-xs flex items-center gap-2">
-                <CheckCircle className="w-4 h-4 shrink-0 text-white" />
+              <div className="mb-6 p-3.5 bg-teal-50 border border-slate-200 rounded-lg text-slate-900 text-xs flex items-center gap-2">
+                <CheckCircle className="w-4 h-4 shrink-0 text-slate-900" />
                 <span>{success}</span>
               </div>
             )}
@@ -572,7 +453,7 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
                   type="button"
                   onClick={handleGoogleSignIn}
                   disabled={loading}
-                  className="w-full py-3 px-4 border border-white bg-transparent text-white text-xs font-bold tracking-widest uppercase rounded-lg hover:bg-white hover:text-black transition-all duration-300 flex items-center justify-center gap-2.5 cursor-pointer shadow-md"
+                  className="w-full py-3 px-4 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold   rounded-lg   transition-all duration-300 flex items-center justify-center gap-2.5 cursor-pointer shadow-md"
                 >
                   <svg className="w-4 h-4 shrink-0 fill-current" viewBox="0 0 24 24">
                     <path d="M12.24 10.285V14.4h6.887c-.275 1.565-1.88 4.604-6.887 4.604-4.33 0-7.859-3.579-7.859-8s3.53-8 7.859-8c2.46 0 4.105 1.025 5.047 1.926l3.227-3.11C18.281 1.09 15.42 0 12.24 0 5.58 0 0 5.37 0 12s5.58 12 12.24 12c6.96 0 11.57-4.89 11.57-11.79 0-.795-.085-1.4-.195-1.925H12.24z"/>
@@ -581,8 +462,8 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
                 </button>
 
                 <div className="relative flex items-center justify-center">
-                  <div className="absolute w-full border-t border-white/10"></div>
-                  <span className="relative bg-[#0A0D14] px-4 text-slate-500 text-[10px] uppercase tracking-widest font-bold">Or use email</span>
+                  <div className="absolute w-full border-t border-slate-200"></div>
+                  <span className="relative bg-white px-4 text-slate-500 text-xs   font-bold">Or use email</span>
                 </div>
               </div>
             )}
@@ -591,7 +472,7 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
             <form onSubmit={handleAuthSubmit} className="space-y-4">
               {isSignUp && !isForgotPassword && (
                 <div>
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Your Full Name</label>
+                  <label className="block text-xs font-bold text-slate-600   mb-1.5">Your Full Name</label>
                   <div className="relative">
                     <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
                     <input
@@ -599,7 +480,7 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
                       required
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
-                      className="w-full pl-10 pr-4 py-2.5 bg-[#0D1219] border border-white/10 rounded-lg text-xs text-white focus:outline-none focus:border-white transition-colors"
+                      className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-900 focus:outline-none focus:border-teal-600 transition-colors"
                       placeholder="e.g., Dr. Jane Doe"
                     />
                   </div>
@@ -607,7 +488,7 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
               )}
 
               <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Email Address</label>
+                <label className="block text-xs font-bold text-slate-600   mb-1.5">Email Address</label>
                 <div className="relative">
                   <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
                   <input
@@ -615,7 +496,7 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2.5 bg-[#0D1219] border border-white/10 rounded-lg text-xs text-white focus:outline-none focus:border-white transition-colors"
+                    className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-900 focus:outline-none focus:border-teal-600 transition-colors"
                     placeholder="you@hospital.com"
                   />
                 </div>
@@ -623,7 +504,7 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
 
               {!isForgotPassword && (
                 <div>
-                  <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">Security Password</label>
+                  <label className="block text-xs font-bold text-slate-600   mb-1.5">Security Password</label>
                   <div className="relative">
                     <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
                     <input
@@ -631,7 +512,7 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="w-full pl-10 pr-4 py-2.5 bg-[#0D1219] border border-white/10 rounded-lg text-xs text-white focus:outline-none focus:border-white transition-colors"
+                      className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-900 focus:outline-none focus:border-teal-600 transition-colors"
                       placeholder="••••••••"
                     />
                   </div>
@@ -643,7 +524,7 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
                   <button
                     type="button"
                     onClick={() => setIsForgotPassword(true)}
-                    className="text-[10px] text-slate-400 hover:text-white uppercase tracking-wider font-semibold hover:underline"
+                    className="text-xs text-slate-600 hover:text-teal-700   font-semibold hover:underline"
                   >
                     Forgot Password?
                   </button>
@@ -653,7 +534,7 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3 border border-white bg-transparent text-white text-xs font-bold tracking-widest uppercase rounded-lg hover:bg-white hover:text-black transition-all duration-300 flex items-center justify-center gap-2 cursor-pointer disabled:bg-slate-800"
+                className="w-full py-3 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold   rounded-lg   transition-all duration-300 flex items-center justify-center gap-2 cursor-pointer disabled:bg-slate-800"
                 id="auth-submit-btn"
               >
                 <span>{loading ? 'Processing...' : isForgotPassword ? 'Send Reset Link' : isSignUp ? 'Sign Up' : 'Sign In'}</span>
@@ -662,21 +543,21 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
             </form>
 
             {/* Bottom View Switchers */}
-            <div className="mt-8 pt-4 border-t border-white/10 text-center">
+            <div className="mt-8 pt-4 border-t border-slate-200 text-center">
               {isForgotPassword ? (
                 <button
                   onClick={() => setIsForgotPassword(false)}
-                  className="text-xs text-slate-400 hover:text-white uppercase tracking-widest font-bold hover:underline"
+                  className="text-xs text-slate-600 hover:text-teal-700   font-bold hover:underline"
                 >
                   Back to login page
                 </button>
               ) : (
                 <button
                   onClick={() => setIsSignUp(!isSignUp)}
-                  className="text-xs text-slate-400 font-medium"
+                  className="text-xs text-slate-600 font-medium"
                 >
                   {isSignUp ? 'Already have an account? ' : "Don't have an account? "}
-                  <span className="text-white hover:underline font-bold uppercase tracking-wider block sm:inline mt-1 sm:mt-0">
+                  <span className="text-slate-900 hover:underline font-bold   block sm:inline mt-1 sm:mt-0">
                     {isSignUp ? 'Sign In' : 'Sign Up Free'}
                   </span>
                 </button>

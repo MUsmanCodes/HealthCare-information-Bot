@@ -6,6 +6,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { jsPDF } from 'jspdf';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { 
   collection, 
   query, 
@@ -66,7 +67,7 @@ interface ChatInterfaceProps {
 
 export default function ChatInterface({ currentUser, onNavigate }: ChatInterfaceProps) {
   // Theme state (local to session/chat)
-  const [darkMode, setDarkMode] = useState(true);
+  const [darkMode, setDarkMode] = useState(false);
 
   // Firestore lists
   const [sessions, setSessions] = useState<ChatSession[]>([]);
@@ -226,7 +227,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
 
   // Scroll to bottom helper
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (messages.length) messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
   useEffect(() => {
@@ -841,7 +842,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
   );
 
   return (
-    <div className={`flex h-[calc(100vh-4rem)] overflow-hidden font-sans ${darkMode ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-800'}`} id="chat-interface">
+    <div className={`flex h-[calc(100vh-4rem)] overflow-hidden font-sans ${darkMode ? 'dark bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-800'}`} id="chat-interface">
       
       {/* SIDEBAR: CHAT HISTORY */}
       <aside className={`w-80 shrink-0 border-r flex flex-col justify-between ${
@@ -859,7 +860,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
           </button>
 
           <div className="relative">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-slate-400" />
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-slate-500 dark:text-slate-400" />
             <input 
               type="text" 
               value={searchQuery}
@@ -875,7 +876,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
         {/* Sessions list */}
         <div className="flex-1 overflow-y-auto p-3 space-y-1">
           {filteredSessions.length === 0 ? (
-            <div className="text-center py-8 text-xs text-slate-400">
+            <div className="text-center py-8 text-xs text-slate-500 dark:text-slate-400">
               No clinical sessions found.
             </div>
           ) : (
@@ -887,14 +888,14 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                   onClick={() => setActiveSessionId(s.id)}
                   className={`group flex items-center justify-between p-3 rounded-lg cursor-pointer transition-colors ${
                     isActive 
-                      ? 'bg-teal-50 text-teal-400 border border-teal-100' 
+                      ? 'bg-teal-50 text-teal-800 dark:bg-teal-900 dark:text-teal-100 border border-teal-200 dark:border-teal-700' 
                       : darkMode 
-                        ? 'hover:bg-slate-800 text-slate-300' 
+                        ? 'hover:bg-slate-800 text-slate-700 dark:text-slate-300' 
                         : 'hover:bg-slate-50 text-slate-700'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 overflow-hidden">
-                    <MessageSquare className={`w-4.5 h-4.5 shrink-0 ${isActive ? 'text-teal-600' : 'text-slate-400'}`} />
+                    <MessageSquare className={`w-4.5 h-4.5 shrink-0 ${isActive ? 'text-teal-600' : 'text-slate-500 dark:text-slate-400'}`} />
                     <span className="text-xs font-semibold truncate leading-none">
                       {s.title}
                     </span>
@@ -907,19 +908,19 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                       title={s.pinned ? 'Unpin' : 'Pin chat'}
                       className="p-1 hover:text-teal-600 rounded"
                     >
-                      <Pin className={`w-3.5 h-3.5 ${s.pinned ? 'text-teal-600 fill-teal-600' : 'text-slate-400'}`} />
+                      <Pin className={`w-3.5 h-3.5 ${s.pinned ? 'text-teal-600 fill-teal-600' : 'text-slate-500 dark:text-slate-400'}`} />
                     </button>
                     <button 
                       onClick={(e) => { e.stopPropagation(); handleRenameSession(s); }}
                       title="Rename"
-                      className="p-1 hover:text-teal-600 rounded text-slate-400"
+                      className="p-1 hover:text-teal-600 rounded text-slate-500 dark:text-slate-400"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
                     <button 
                       onClick={(e) => handleDeleteSession(s, e)}
                       title="Delete"
-                      className="p-1 hover:text-red-500 rounded text-slate-400"
+                      className="p-1 hover:text-red-500 rounded text-slate-500 dark:text-slate-400"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -931,10 +932,10 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
         </div>
 
         {/* User metrics / footer info */}
-        <div className={`p-4 border-t border-inherit text-xs space-y-1.5 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+        <div className={`p-4 border-t border-inherit text-xs space-y-1.5 ${darkMode ? 'text-slate-500 dark:text-slate-400' : 'text-slate-500'}`}>
           <div className="flex items-center justify-between">
             <span>Billing status:</span>
-            <span className={`font-bold ${currentUser?.isPremium ? 'text-teal-500' : 'text-slate-400'}`}>
+            <span className={`font-bold ${currentUser?.isPremium ? 'text-teal-600 dark:text-teal-400' : 'text-slate-500 dark:text-slate-400'}`}>
               {currentUser?.isPremium ? 'Professional' : 'Free Tier'}
             </span>
           </div>
@@ -959,10 +960,10 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
               <Star className="w-5.5 h-5.5 fill-teal-700 text-teal-700 animate-pulse" />
             </div>
             <div>
-              <h2 className="text-sm font-extrabold text-white font-sans tracking-tight">Healthcare Companion AI</h2>
-              <p className="text-[10px] text-slate-400 font-semibold flex items-center gap-1.5 mt-0.5">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white font-sans tracking-tight">Healthcare Companion AI</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold flex items-center gap-1.5 mt-0.5">
                 <span className="w-2 h-2 rounded-full bg-green-500"></span>
-                <span>Active Model: <strong className="text-teal-600 font-extrabold">{aiOn ? selectedModel : 'Built-in answers'}</strong></span>
+                <span>Active Model: <strong className="text-teal-600 font-bold">{aiOn ? selectedModel : 'Built-in answers'}</strong></span>
               </p>
             </div>
           </div>
@@ -997,7 +998,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
               className={`p-2 rounded-lg flex items-center gap-1.5 border transition-all text-xs font-bold ${
                 useWebSearch && currentUser?.isPremium
                   ? 'bg-teal-50 border-teal-200 text-teal-700'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-850 text-slate-400'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400'
               }`}
             >
               <Globe className="w-4 h-4" />
@@ -1007,7 +1008,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
             {/* Dark/Light mode toggle */}
             <button 
               onClick={() => setDarkMode(!darkMode)}
-              className="p-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-850 dark:hover:bg-slate-800 text-slate-500 rounded-lg transition-colors"
+              className="p-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-800 text-slate-500 rounded-lg transition-colors"
               title="Toggle Dark/Light Mode (Ctrl + /)"
             >
               {darkMode ? <Sun className="w-4.5 h-4.5" /> : <Moon className="w-4.5 h-4.5" />}
@@ -1015,7 +1016,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
 
             {/* Export Actions */}
             <div className="relative group">
-              <button className="p-2 bg-slate-100 dark:bg-slate-850 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 rounded-lg flex items-center gap-1.5">
+              <button className="p-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500 rounded-lg flex items-center gap-1.5">
                 <Download className="w-4.5 h-4.5" />
               </button>
               <div className="absolute right-0 mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-xl py-1.5 w-36 hidden group-hover:block z-50">
@@ -1086,21 +1087,21 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
               </div>
 
               <div className="space-y-2">
-                <h3 className="text-2xl font-black text-white tracking-tight">Welcome to Healthcare Companion AI</h3>
-                <p className="text-xs text-slate-400 max-w-lg mx-auto">
+                <h3 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Welcome to Healthcare Companion AI</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-lg mx-auto">
                   Access live hospital patient utilities below, or use the interactive chatbot directly to search medications, dosages, and ask medical informational questions.
                 </p>
               </div>
 
               {/* INTERACTIVE WELCOME SCREEN TABS */}
-              <div className="flex justify-center border-b border-[#1E293B] max-w-md mx-auto p-1 bg-slate-900/60 rounded-full border">
+              <div className="flex justify-center border-b border-slate-200 dark:border-slate-700 max-w-md mx-auto p-1 bg-slate-50 dark:bg-slate-800 rounded-full border">
                 <button
                   type="button"
                   onClick={() => setActiveWelcomeTab('tools')}
                   className={`flex-1 py-2 px-4 rounded-full text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
                     activeWelcomeTab === 'tools'
                       ? 'bg-teal-600 text-white shadow-emerald-glow'
-                      : 'text-slate-400 hover:text-white'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   <Activity className="w-3.5 h-3.5" />
@@ -1112,7 +1113,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                   className={`flex-1 py-2 px-4 rounded-full text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
                     activeWelcomeTab === 'ai'
                       ? 'bg-teal-600 text-white shadow-emerald-glow'
-                      : 'text-slate-400 hover:text-white'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   <Sparkles className="w-3.5 h-3.5" />
@@ -1127,51 +1128,51 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                     
                     {/* BOOK APPOINTMENT & GENERATE QUEUE TOKEN */}
-                    <div className="lg:col-span-7 bg-[#0A0D14] border border-[#1E293B] rounded-2xl p-6 shadow-sm space-y-4">
-                      <div className="flex items-center gap-2 border-b border-[#1E293B] pb-3">
-                        <Calendar className="w-5 h-5 text-teal-500" />
-                        <h4 className="text-sm font-black text-white uppercase tracking-wider">Book Consultation & Get Token</h4>
+                    <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-6 shadow-sm space-y-4">
+                      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-700 pb-3">
+                        <Calendar className="w-5 h-5 text-teal-600 dark:text-teal-400" />
+                        <h4 className="text-sm font-bold text-slate-900 dark:text-white  ">Book Consultation & Get Token</h4>
                       </div>
 
                       {bookingSuccessDetails ? (
-                        <div className="bg-emerald-950/20 border border-emerald-500/20 rounded-xl p-5 space-y-4 relative overflow-hidden">
-                          <div className="absolute top-2 right-2 px-2 py-0.5 bg-emerald-500/20 text-emerald-400 text-[9px] uppercase font-bold tracking-widest rounded">
+                        <div className="bg-teal-50 dark:bg-emerald-950/20 border border-emerald-500/20 rounded-xl p-5 space-y-4 relative overflow-hidden">
+                          <div className="absolute top-2 right-2 px-2 py-0.5 bg-emerald-500/20 text-teal-700 dark:text-emerald-400 text-xs  font-bold  rounded">
                             Active Token
                           </div>
                           <div className="text-center space-y-1">
-                            <p className="text-[10px] text-slate-400 uppercase tracking-widest font-extrabold">Queue Number</p>
-                            <h5 className="text-4xl font-black text-emerald-400 font-mono tracking-wider">
+                            <p className="text-xs text-slate-500 dark:text-slate-400   font-bold">Queue Number</p>
+                            <h5 className="text-4xl font-bold text-teal-700 dark:text-emerald-400  ">
                               {bookingSuccessDetails.tokenNumber}
                             </h5>
                           </div>
 
-                          <div className="border-t border-[#1E293B] pt-3 grid grid-cols-2 gap-3 text-xs">
+                          <div className="border-t border-slate-200 dark:border-slate-700 pt-3 grid grid-cols-2 gap-3 text-xs">
                             <div>
-                              <p className="text-slate-500 text-[10px] uppercase font-semibold">Patient</p>
-                              <p className="font-bold text-white truncate">{bookingSuccessDetails.patientName}</p>
+                              <p className="text-slate-500 text-xs  font-semibold">Patient</p>
+                              <p className="font-bold text-slate-900 dark:text-white truncate">{bookingSuccessDetails.patientName}</p>
                             </div>
                             <div>
-                              <p className="text-slate-500 text-[10px] uppercase font-semibold">Doctor Assigned</p>
-                              <p className="font-bold text-white truncate">{bookingSuccessDetails.doctorName}</p>
+                              <p className="text-slate-500 text-xs  font-semibold">Doctor Assigned</p>
+                              <p className="font-bold text-slate-900 dark:text-white truncate">{bookingSuccessDetails.doctorName}</p>
                             </div>
                             <div>
-                              <p className="text-slate-500 text-[10px] uppercase font-semibold">Branch</p>
-                              <p className="font-bold text-white truncate">{bookingSuccessDetails.branchName}</p>
+                              <p className="text-slate-500 text-xs  font-semibold">Branch</p>
+                              <p className="font-bold text-slate-900 dark:text-white truncate">{bookingSuccessDetails.branchName}</p>
                             </div>
                             <div>
-                              <p className="text-slate-500 text-[10px] uppercase font-semibold">Scheduled Date</p>
-                              <p className="font-bold text-white">{bookingSuccessDetails.appointmentDate}</p>
+                              <p className="text-slate-500 text-xs  font-semibold">Scheduled Date</p>
+                              <p className="font-bold text-slate-900 dark:text-white">{bookingSuccessDetails.appointmentDate}</p>
                             </div>
                           </div>
 
-                          <div className="bg-white/5 p-3 rounded text-[10px] text-slate-400 leading-relaxed text-center">
+                          <div className="bg-slate-100 dark:bg-white/5 p-3 rounded text-xs text-slate-500 dark:text-slate-400 leading-relaxed text-center">
                             Please arrive 15 mins before to consult with our customer assistant at the desk. Present this queue number for immediate sorting.
                           </div>
 
                           <button
                             type="button"
                             onClick={() => setBookingSuccessDetails(null)}
-                            className="w-full py-1.5 bg-transparent border border-white/10 hover:border-white/20 text-slate-300 rounded text-xs font-semibold cursor-pointer"
+                            className="w-full py-1.5 bg-transparent border border-slate-300 dark:border-white/10 hover:border-white/20 text-slate-700 dark:text-slate-300 rounded text-xs font-semibold cursor-pointer"
                           >
                             Book Another Appointment
                           </button>
@@ -1180,7 +1181,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                         <form onSubmit={handleBookAppointment} className="space-y-3.5">
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div className="space-y-1">
-                              <label className="text-[10px] uppercase text-slate-400 font-bold tracking-wider">Patient Full Name</label>
+                              <label className="text-xs  text-slate-500 dark:text-slate-400 font-bold ">Patient Full Name</label>
                               <input
                                 type="text"
                                 required
@@ -1191,7 +1192,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                               />
                             </div>
                             <div className="space-y-1">
-                              <label className="text-[10px] uppercase text-slate-400 font-bold tracking-wider">Schedule Date</label>
+                              <label className="text-xs  text-slate-500 dark:text-slate-400 font-bold ">Schedule Date</label>
                               <input
                                 type="date"
                                 required
@@ -1204,11 +1205,11 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div className="space-y-1">
-                              <label className="text-[10px] uppercase text-slate-400 font-bold tracking-wider">Select Physician</label>
+                              <label className="text-xs  text-slate-500 dark:text-slate-400 font-bold ">Select Physician</label>
                               <select
                                 value={bookSelectedDoctor}
                                 onChange={(e) => setBookSelectedDoctor(e.target.value)}
-                                className="w-full px-3 py-2 border rounded-lg text-xs cursor-pointer bg-[#0D1219]"
+                                className="w-full px-3 py-2 border rounded-lg text-xs cursor-pointer bg-slate-50 dark:bg-slate-800"
                               >
                                 {doctorsCatalog.map((d, i) => (
                                   <option key={i} value={d.name}>
@@ -1218,11 +1219,11 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                               </select>
                             </div>
                             <div className="space-y-1">
-                              <label className="text-[10px] uppercase text-slate-400 font-bold tracking-wider">Hospital Branch</label>
+                              <label className="text-xs  text-slate-500 dark:text-slate-400 font-bold ">Hospital Branch</label>
                               <select
                                 value={bookSelectedBranch}
                                 onChange={(e) => setBookSelectedBranch(e.target.value)}
-                                className="w-full px-3 py-2 border rounded-lg text-xs cursor-pointer bg-[#0D1219]"
+                                className="w-full px-3 py-2 border rounded-lg text-xs cursor-pointer bg-slate-50 dark:bg-slate-800"
                               >
                                 {branchesCatalog.map((b, i) => (
                                   <option key={i} value={b.name}>{b.name}</option>
@@ -1234,7 +1235,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                           <button
                             type="submit"
                             disabled={isBookingLoading}
-                            className="w-full py-2 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-lg text-xs uppercase tracking-wider transition-colors cursor-pointer"
+                            className="w-full py-2 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-lg text-xs   transition-colors cursor-pointer"
                           >
                             {isBookingLoading ? 'Processing Request...' : 'Generate Ticket & Register Queue'}
                           </button>
@@ -1243,29 +1244,29 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                     </div>
 
                     {/* LIVE BRANCHES & MAPS */}
-                    <div className="lg:col-span-5 bg-[#0A0D14] border border-[#1E293B] rounded-2xl p-6 shadow-sm space-y-4">
-                      <div className="flex items-center gap-2 border-b border-[#1E293B] pb-3">
-                        <MapPin className="w-5 h-5 text-teal-500" />
-                        <h4 className="text-sm font-black text-white uppercase tracking-wider">Branch Locations & Maps</h4>
+                    <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-6 shadow-sm space-y-4">
+                      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-700 pb-3">
+                        <MapPin className="w-5 h-5 text-teal-600 dark:text-teal-400" />
+                        <h4 className="text-sm font-bold text-slate-900 dark:text-white  ">Branch Locations & Maps</h4>
                       </div>
 
                       <div className="space-y-3 max-h-[220px] overflow-y-auto pr-1">
                         {branchesCatalog.map((branch, idx) => (
-                          <div key={idx} className="bg-slate-900/60 border border-[#1E293B] rounded-xl p-3 space-y-2">
+                          <div key={idx} className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 space-y-2">
                             <div className="flex items-center justify-between">
-                              <h5 className="text-xs font-bold text-white truncate">{branch.name}</h5>
+                              <h5 className="text-xs font-bold text-slate-900 dark:text-white truncate">{branch.name}</h5>
                               <a
                                 href={branch.mapUrl}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="text-[10px] font-bold text-teal-400 hover:underline flex items-center gap-1"
+                                className="text-xs font-bold text-teal-700 dark:text-teal-400 hover:underline flex items-center gap-1"
                               >
                                 <MapPin className="w-3 h-3" />
                                 <span>Google Maps</span>
                               </a>
                             </div>
-                            <p className="text-[11px] text-slate-400 leading-normal">{branch.address}</p>
-                            <div className="flex justify-between text-[10px] text-slate-500 pt-1 border-t border-white/5">
+                            <p className="text-xs text-slate-500 dark:text-slate-400 leading-normal">{branch.address}</p>
+                            <div className="flex justify-between text-xs text-slate-500 pt-1 border-t border-slate-200 dark:border-white/5">
                               <span>Tel: {branch.contact}</span>
                               <span>Hours: {branch.timing}</span>
                             </div>
@@ -1276,13 +1277,13 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                   </div>
 
                   {/* DOCTORS TIMINGS, OFF-DAYS, Alternate CLINICS, & FEES */}
-                  <div className="bg-[#0A0D14] border border-[#1E293B] rounded-2xl p-6 shadow-sm space-y-4">
-                    <div className="flex items-center justify-between border-b border-[#1E293B] pb-3">
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-6 shadow-sm space-y-4">
+                    <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 pb-3">
                       <div className="flex items-center gap-2">
-                        <User className="w-5 h-5 text-teal-500" />
-                        <h4 className="text-sm font-black text-white uppercase tracking-wider">Active Physicians & Alternate Clinics</h4>
+                        <User className="w-5 h-5 text-teal-600 dark:text-teal-400" />
+                        <h4 className="text-sm font-bold text-slate-900 dark:text-white  ">Active Physicians & Alternate Clinics</h4>
                       </div>
-                      <span className="text-[10px] bg-teal-500/10 text-teal-400 border border-teal-500/20 px-2 py-0.5 rounded uppercase font-bold tracking-wider">
+                      <span className="text-xs bg-teal-500/10 text-teal-700 dark:text-teal-400 border border-teal-500/20 px-2 py-0.5 rounded  font-bold ">
                         Concise Doctor Directory
                       </span>
                     </div>
@@ -1290,7 +1291,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                     <div className="overflow-x-auto">
                       <table className="w-full text-left border-collapse text-xs">
                         <thead>
-                          <tr className="border-b border-[#1E293B] text-slate-400 font-extrabold uppercase text-[10px] tracking-wider">
+                          <tr className="border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 font-bold  text-xs ">
                             <th className="py-2.5 px-3">Physician</th>
                             <th className="py-2.5 px-3">Specialty</th>
                             <th className="py-2.5 px-3">Working Hours</th>
@@ -1299,15 +1300,15 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                             <th className="py-2.5 px-3">Alternate Clinic (Working Hours)</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#1E293B]/40">
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                           {doctorsCatalog.map((doctor, idx) => (
-                            <tr key={idx} className="hover:bg-white/5 transition-colors">
-                              <td className="py-3 px-3 font-bold text-white">{doctor.name}</td>
-                              <td className="py-3 px-3 text-teal-400 font-semibold">{doctor.specialty}</td>
-                              <td className="py-3 px-3 text-slate-300">{doctor.timings}</td>
-                              <td className="py-3 px-3 text-red-400/80 font-bold">{doctor.offDays}</td>
-                              <td className="py-3 px-3 text-emerald-400 font-extrabold text-right">{doctor.fee}</td>
-                              <td className="py-3 px-3 text-slate-400 text-[11px]">{doctor.alternateClinic}</td>
+                            <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-white/5 transition-colors">
+                              <td className="py-3 px-3 font-bold text-slate-900 dark:text-white">{doctor.name}</td>
+                              <td className="py-3 px-3 text-teal-700 dark:text-teal-400 font-semibold">{doctor.specialty}</td>
+                              <td className="py-3 px-3 text-slate-700 dark:text-slate-300">{doctor.timings}</td>
+                              <td className="py-3 px-3 text-red-700 dark:text-red-400 font-bold">{doctor.offDays}</td>
+                              <td className="py-3 px-3 text-teal-700 dark:text-emerald-400 font-bold text-right">{doctor.fee}</td>
+                              <td className="py-3 px-3 text-slate-500 dark:text-slate-400 text-xs">{doctor.alternateClinic}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -1316,20 +1317,20 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                   </div>
 
                   {/* PHARMACY INVENTORY & MEDICINES INDEX */}
-                  <div className="bg-[#0A0D14] border border-[#1E293B] rounded-2xl p-6 shadow-sm space-y-4">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1E293B] pb-3">
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl p-6 shadow-sm space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-700 pb-3">
                       <div className="flex items-center gap-2">
-                        <Activity className="w-5 h-5 text-teal-500" />
-                        <h4 className="text-sm font-black text-white uppercase tracking-wider">Medicine Stock & Prescription Index</h4>
+                        <Activity className="w-5 h-5 text-teal-600 dark:text-teal-400" />
+                        <h4 className="text-sm font-bold text-slate-900 dark:text-white  ">Medicine Stock & Prescription Index</h4>
                       </div>
                       <div className="relative w-full sm:w-64">
-                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 dark:text-slate-400" />
                         <input
                           type="text"
                           placeholder="Filter medicines catalog..."
                           value={pharmacySearch}
                           onChange={(e) => setPharmacySearch(e.target.value)}
-                          className="w-full pl-8 pr-3 py-1.5 bg-slate-900 border border-[#1E293B] rounded-lg text-xs"
+                          className="w-full pl-8 pr-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs"
                         />
                       </div>
                     </div>
@@ -1338,19 +1339,19 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                       {medicinesCatalog
                         .filter(m => m.name.toLowerCase().includes(pharmacySearch.toLowerCase()) || m.category.toLowerCase().includes(pharmacySearch.toLowerCase()))
                         .map((med, idx) => (
-                          <div key={idx} className="bg-[#0D1219] border border-[#1E293B] rounded-xl p-3 space-y-2 hover:border-teal-500/30 transition-all">
+                          <div key={idx} className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3 space-y-2 hover:border-teal-500/30 transition-all">
                             <div className="flex justify-between items-start">
                               <div>
-                                <h5 className="text-xs font-bold text-white">{med.name}</h5>
-                                <span className="text-[9px] text-slate-400 font-mono">{med.dosage} • {med.category}</span>
+                                <h5 className="text-xs font-bold text-slate-900 dark:text-white">{med.name}</h5>
+                                <span className="text-xs text-slate-500 dark:text-slate-400 ">{med.dosage} • {med.category}</span>
                               </div>
-                              <span className={`text-[9px] px-1.5 py-0.5 rounded font-extrabold uppercase tracking-wider ${
-                                med.stock === 'In Stock' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-amber-500/10 text-amber-400'
+                              <span className={`text-xs px-1.5 py-0.5 rounded font-bold   ${
+                                med.stock === 'In Stock' ? 'bg-emerald-500/10 text-teal-700 dark:text-emerald-400' : 'bg-amber-500/10 text-amber-800 dark:text-amber-400'
                               }`}>
                                 {med.stock}
                               </span>
                             </div>
-                            <p className="text-[11px] text-slate-400 leading-normal">{med.description}</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 leading-normal">{med.description}</p>
                           </div>
                         ))}
                     </div>
@@ -1366,13 +1367,13 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                         setInputValue(template.text);
                         handleSendMessage(template.text);
                       }}
-                      className="p-4 rounded-xl text-left border border-[#1E293B] hover:border-teal-500 bg-[#0A0D14] hover:bg-slate-900 cursor-pointer transition-all shadow-sm"
+                      className="p-4 rounded-xl text-left border border-slate-200 dark:border-slate-700 hover:border-teal-500 bg-white dark:bg-slate-900 hover:bg-teal-50 dark:hover:bg-slate-800 cursor-pointer transition-all shadow-sm"
                     >
-                      <div className="text-xs font-bold text-teal-400 mb-1 flex items-center gap-1.5">
+                      <div className="text-xs font-bold text-teal-700 dark:text-teal-400 mb-1 flex items-center gap-1.5">
                         <Clock className="w-3.5 h-3.5" />
                         <span>{template.title}</span>
                       </div>
-                      <p className="text-xs text-slate-400 line-clamp-2">{template.text}</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">{template.text}</p>
                     </button>
                   ))}
                 </div>
@@ -1388,7 +1389,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                 <div 
                   key={msg.id}
                   className={`flex gap-4 max-w-4xl mx-auto ${
-                    isAI ? 'justify-start' : 'justify-end flex-row-reverse'
+                    isAI ? 'justify-start' : 'justify-start flex-row-reverse'
                   }`}
                 >
                   {/* Avatar */}
@@ -1407,7 +1408,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
 
                   {/* Bubble body */}
                   <div className="space-y-1 max-w-[80%]">
-                    <div className={`flex items-center gap-2 text-[10px] text-slate-400 font-semibold ${
+                    <div className={`flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-semibold ${
                       isAI ? 'justify-start' : 'justify-end'
                     }`}>
                       <span>{isAI ? 'HealthInfo AI Assistant' : (currentUser?.displayName || 'Patient')}</span>
@@ -1419,7 +1420,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                       isAI 
                         ? darkMode 
                           ? 'bg-slate-900 border-slate-800 text-slate-100' 
-                          : 'bg-white border-slate-150 text-slate-800'
+                          : 'bg-white border-slate-200 text-slate-800'
                         : 'bg-teal-600 text-white border-teal-500'
                     }`}>
                       {isEditing ? (
@@ -1433,36 +1434,36 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                           <div className="flex gap-2 justify-end">
                             <button 
                               onClick={() => setEditMessageId(null)}
-                              className="px-2.5 py-1 bg-slate-200 text-slate-700 font-bold text-[10px] rounded"
+                              className="px-2.5 py-1 bg-slate-200 text-slate-700 font-bold text-xs rounded"
                             >
                               Cancel
                             </button>
                             <button 
                               onClick={() => handleSaveEdit(msg)}
-                              className="px-2.5 py-1 bg-teal-600 text-white font-bold text-[10px] rounded"
+                              className="px-2.5 py-1 bg-teal-600 text-white font-bold text-xs rounded"
                             >
                               Save & Regenerate
                             </button>
                           </div>
                         </div>
                       ) : (
-                        <div className="text-xs leading-relaxed space-y-2 prose prose-sm dark:prose-invert">
+                        <div className="text-[15px] leading-relaxed prose prose-sm dark:prose-invert">
                           {/* File Attachment Header if inside user bubble */}
                           {!isAI && msg.attachmentName && (
                             <div className="mb-2 p-2 bg-teal-700/50 border border-teal-600 rounded flex items-center gap-2">
                               <FileText className="w-4 h-4 shrink-0" />
-                              <span className="font-mono truncate">{msg.attachmentName}</span>
+                              <span className=" truncate">{msg.attachmentName}</span>
                             </div>
                           )}
 
-                          <ReactMarkdown>{msg.text}</ReactMarkdown>
+                          <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.text}</ReactMarkdown>
                         </div>
                       )}
                     </div>
 
                     {/* Quick copy, edit actions */}
                     {!isEditing && (
-                      <div className={`flex gap-3 text-[10px] text-slate-400 ${
+                      <div className={`flex gap-3 text-xs text-slate-500 dark:text-slate-400 ${
                         isAI ? 'justify-start' : 'justify-end'
                       }`}>
                         {isAI ? (
@@ -1504,7 +1505,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                 <Star className="w-5 h-5 fill-teal-700 text-teal-700 animate-pulse" />
               </div>
               <div className="space-y-1">
-                <div className="text-[10px] text-slate-400 font-semibold">HealthInfo AI is analyzing...</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400 font-semibold">HealthInfo AI is analyzing...</div>
                 <div className={`p-4 rounded-2xl bg-white dark:bg-slate-900 border dark:border-slate-800 flex items-center gap-1.5`}>
                   <div className="w-1.5 h-1.5 bg-teal-600 rounded-full animate-bounce"></div>
                   <div className="w-1.5 h-1.5 bg-teal-600 rounded-full animate-bounce [animation-delay:0.2s]"></div>
@@ -1540,7 +1541,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
               <div className="flex items-center justify-between p-2.5 bg-teal-50 border border-teal-100 rounded-lg text-xs text-teal-850">
                 <div className="flex items-center gap-2 overflow-hidden">
                   {fileAttachment.type === 'image' ? <Image className="w-4.5 h-4.5 text-teal-600" /> : <FileText className="w-4.5 h-4.5 text-teal-600" />}
-                  <span className="font-semibold font-mono truncate">{fileAttachment.name}</span>
+                  <span className="font-semibold  truncate">{fileAttachment.name}</span>
                 </div>
                 <button 
                   onClick={() => setFileAttachment(null)}
@@ -1559,7 +1560,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                 className={`p-3 rounded-xl transition-colors ${
                   isListening 
                     ? 'bg-red-500 hover:bg-red-600 text-white animate-pulse' 
-                    : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-750 text-slate-500'
+                    : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500'
                 }`}
               >
                 {isListening ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
@@ -1569,7 +1570,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
               <button 
                 onClick={() => fileInputRef.current?.click()}
                 title="Attach health logs, clinical abstracts or patient charts (PDF/TXT/Images)"
-                className="p-3 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-750 text-slate-500 rounded-xl transition-colors"
+                className="p-3 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 rounded-xl transition-colors"
               >
                 <PlusCircle className="w-5 h-5" />
               </button>
@@ -1615,7 +1616,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                 {/* Emoji Menu Trigger */}
                 <button 
                   onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 hover:text-slate-600 p-1"
                 >
                   <Smile className="w-4.5 h-4.5" />
                 </button>
@@ -1647,7 +1648,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
 
             </div>
 
-            <div className="flex justify-between items-center text-[10px] text-slate-400 font-medium px-1">
+            <div className="flex justify-between items-center text-xs text-slate-500 dark:text-slate-400 font-medium px-1">
               <span>Press <strong>Enter</strong> to submit, <strong>Ctrl + /</strong> to toggle Dark/Light</span>
               <span>Healthcare Information Bot v2.5.0</span>
             </div>

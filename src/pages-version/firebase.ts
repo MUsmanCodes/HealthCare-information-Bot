@@ -33,7 +33,7 @@ function run(q: any) {
 }
 
 export const initializeApp = (..._: any[]) => ({}) as any;
-export const initializeFirestore = (..._: any[]) => ({}) as any;
+export const initializeFirestore = (..._: any[]) => ({ app: { options: { projectId: 'this browser' } } }) as any;
 export const collection = (_: any, name: string) => ({ name }) as any;
 export const doc = (_: any, name: string, id: string) => ({ name, id }) as any;
 export const where = (field: string, _: string, value: any) => ({ where: field, value }) as any;
