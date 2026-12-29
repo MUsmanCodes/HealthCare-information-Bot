@@ -19,6 +19,12 @@ export const doctors: Doctor[] = [
   doc('Dr. Imran Qureshi', 'General Physician', 'General care', 'MBBS, MRCP', 25, 'Wah Cantt', [1, 2, 3, 4, 5, 6], 9, 14, 1500, 'Fever, flu, stomach problems, diabetes and general checkups.', '1758691461516-7e716e0ca135'),
   doc('Dr. Sana Malik', 'Gynecologist', 'Women and pregnancy', 'MBBS, FCPS Gynecology', 14, 'Islamabad E-11', [2, 4, 6], 10, 16, 2500, 'Pregnancy checkups, ultrasound advice and women\'s health.', '1758691462651-611d730c5272'),
   doc('Dr. Hina Raza', 'Dentist', 'Dental care', 'BDS, FCPS Dentistry', 8, 'Wah Cantt', [1, 3, 5, 6], 14, 19, 1800, 'Tooth pain, filling, cleaning and braces advice.', '1559839734-2b71ea197ec2'),
+  doc('Dr. Hamza Sheikh', 'Orthopedic Surgeon', 'Bones and joints', 'MBBS, FCPS Orthopedics', 11, 'Islamabad E-11', [1, 3, 4, 6], 15, 20, 2800, 'Back, knee and shoulder pain, fractures and sports injuries.', '1712215544003-af10130f8eb3'),
+  doc('Dr. Mahnoor Javed', 'Dermatologist', 'Skin and hair', 'MBBS, FCPS Dermatology', 7, 'Islamabad E-11', [2, 3, 5], 12, 18, 2500, 'Acne, rash, itching, hair fall and skin allergy.', '1757125736482-328a3cdd9743'),
+  doc('Dr. Faisal Mehmood', 'ENT Specialist', 'Ear, nose and throat', 'MBBS, FCPS ENT', 13, 'Wah Cantt', [1, 2, 4, 6], 10, 15, 2200, 'Ear pain, blocked nose, sinus, tonsils and hearing problems.', '1637059824899-a441006a6875'),
+  doc('Dr. Sadia Akram', 'Eye Specialist', 'Eye care', 'MBBS, FCPS Ophthalmology', 10, 'Islamabad E-11', [1, 4, 5], 9, 14, 2300, 'Eye test, glasses, redness, cataract and diabetic eye checks.', '1623854767648-e7bb8009f0db'),
+  doc('Dr. Kamran Yousaf', 'Gastroenterologist', 'Stomach and liver', 'MBBS, FCPS Gastroenterology', 12, 'Wah Cantt', [2, 3, 5], 14, 19, 2800, 'Acidity, stomach pain, liver problems and hepatitis.', '1622253692010-333f2da6031d'),
+  doc('Dr. Rabia Siddiqui', 'Psychiatrist', 'Mental health', 'MBBS, FCPS Psychiatry', 9, 'Islamabad E-11', [2, 4, 6], 13, 18, 2600, 'Stress, anxiety, low mood and sleep problems.', '1713865467253-ce0ac8477d34'),
 ];
 
 export const branches = [

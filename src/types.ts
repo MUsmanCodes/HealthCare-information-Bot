@@ -53,5 +53,5 @@ export interface UserFeedback {
   createdAt: string;
 }
 
-export const allTabs = ['landing', 'chat', 'book', 'appointments', 'admin', 'services', 'doctors', 'pharmacy', 'lab', 'branches', 'reviews', 'pricing', 'faq', 'contact', 'profile'] as const;
+export const allTabs = ['landing', 'chat', 'book', 'appointments', 'admin', 'services', 'doctors', 'pharmacy', 'videos', 'lab', 'branches', 'reviews', 'pricing', 'faq', 'contact', 'profile'] as const;
 export type ActiveTab = (typeof allTabs)[number];

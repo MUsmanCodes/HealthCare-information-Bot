@@ -66,7 +66,7 @@ export default function AdminDashboard() {
   );
 
   return (
-    <div id="admin-dashboard" className="min-h-dvh bg-teal-50 p-4 sm:p-8">
+    <div id="admin-dashboard" className="min-h-dvh bg-cream p-4 sm:p-8">
       <div className="max-w-6xl mx-auto">
         <h1 className="text-3xl font-bold text-slate-900">Hospital management</h1>
         <p className="mt-1">Records in this demo are samples, plus what is added in this browser.</p>

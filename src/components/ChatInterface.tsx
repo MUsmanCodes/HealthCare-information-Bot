@@ -736,7 +736,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
   );
 
   return (
-    <div className={`flex h-[calc(100dvh-3.5rem)] lg:h-dvh overflow-hidden font-sans ${darkMode ? 'dark bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-800'}`} id="chat-interface">
+    <div className={`flex h-[calc(100dvh-4rem)] lg:h-[calc(100dvh-5rem)] overflow-hidden font-sans ${darkMode ? 'dark bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-800'}`} id="chat-interface">
       
       {/* CHAT HISTORY, shown inside the left menu */}
       {slot && createPortal(

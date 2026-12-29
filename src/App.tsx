@@ -15,6 +15,7 @@ import ChatInterface from './components/ChatInterface';
 import UserProfileComponent from './components/UserProfile';
 import AdminDashboard from './components/AdminDashboard';
 import Sidebar from './components/Sidebar';
+import Login from './components/Login';
 import Appointments from './components/Appointments';
 
 const guest: UserProfile = { uid: 'anonymous', email: '', displayName: 'Guest', createdAt: new Date().toISOString(), isPremium: false, apiUsageCount: 0, role: 'user' };
@@ -142,11 +143,12 @@ export default function App() {
     );
   }
 
+  if (isPages && !currentUser) return <Login onAuthChange={handleAuthChange} />;
+
   return (
     <div className="flex flex-col min-h-screen bg-white text-slate-600 font-sans" id="app-root">
       
-      <Sidebar user={currentUser} activeTab={activeTab} />
-      <main className="flex-1 pt-14 lg:pt-0 lg:pl-72">
+      <Sidebar user={currentUser} activeTab={activeTab}>
         {activeTab === 'landing' && <LandingPage />}
         {activeTab === 'chat' && <ChatInterface currentUser={currentUser || (isPages ? guest : null)} onNavigate={navigateToTab} />}
         {activeTab === 'book' && <P.Book user={currentUser} />}
@@ -154,6 +156,7 @@ export default function App() {
         {activeTab === 'services' && <P.Services />}
         {activeTab === 'doctors' && <P.Doctors />}
         {activeTab === 'pharmacy' && <P.Pharmacy user={currentUser} />}
+        {activeTab === 'videos' && <P.Videos />}
         {activeTab === 'lab' && <P.Lab user={currentUser} />}
         {activeTab === 'branches' && <P.Branches />}
         {activeTab === 'reviews' && <P.Reviews user={currentUser} />}
@@ -162,7 +165,7 @@ export default function App() {
         {activeTab === 'contact' && <P.Contact user={currentUser} />}
         {activeTab === 'admin' && currentUser?.role === 'admin' && <AdminDashboard />}
         {(activeTab === 'profile' || (activeTab === 'admin' && currentUser?.role !== 'admin')) && <UserProfileComponent currentUser={currentUser} onAuthChange={handleAuthChange} onNavigate={navigateToTab} />}
-      </main>
+      </Sidebar>
     </div>
   );
 }

@@ -29,6 +29,10 @@ No password is needed, and none may be put in this repository.
 3. Deploy, New deployment, Web app. Execute as: Me. Who has access: Anyone. Allow the permission to send email.
 4. Copy the web app address into `endpoint` in `public/email-config.json` and `docs/email-config.json`.
 
+## Pictures and videos
+
+The logo, medicine pictures and sign-in background are drawn by `tools/render3d.py` (`pip install bpy`, then `python tools/render3d.py public/media`). Videos: Pexels. Photos: Unsplash.
+
 ## Demo sign in
 
 `admin@demo.pk` and `patient@demo.pk`, password `demo1234`. They open sample data in the visitor's own browser. Replace this sign in before using the project for real patients.

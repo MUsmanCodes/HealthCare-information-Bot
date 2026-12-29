@@ -1,55 +1,98 @@
-import React from 'react';
-import { CalendarCheck, Clock, MapPin, MessageCircle } from 'lucide-react';
-import { branches, doctors, labTests, medicines, photos, Review } from '../lib/hospital';
+import React, { useEffect, useRef, useState } from 'react';
+import { MessageCircle, Navigation, Pause, Play } from 'lucide-react';
+import { branches, doctors, medicines, photos, Review, rs } from '../lib/hospital';
 import { useList } from '../lib/useList';
-import { DoctorCard, ReviewCard, ServiceCards, btn, line, main } from './Pages';
+import { ReviewCard, ServiceCards, bookDoctor, btn } from './Pages';
+import { Arrows, Clip, Logo, calm, medicineImage } from './Media';
 
-const h2 = 'text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 text-balance';
-const wrap = 'max-w-6xl mx-auto px-4 sm:px-8';
-const Ring = ({ c }: { c: string }) => <span aria-hidden className={`absolute w-6 h-6 rounded-full border-4 border-teal-500 ${c}`} />;
-const All = ({ to, children }: { to: string; children: string }) => <a href={'#' + to} className="font-semibold text-teal-700 underline">{children}</a>;
+const h2 = 'font-display text-4xl sm:text-5xl leading-tight text-balance';
+const more = 'inline-flex min-h-11 items-center underline underline-offset-8 decoration-1 hover:text-gold';
+const pad = 'px-5 sm:px-10 lg:px-14';
+const cover = 'absolute inset-0 w-full h-full object-cover';
+const slides: { clip?: string; img?: string; label: string }[] = [
+  { clip: 'care', label: 'Doctor talking with a patient' }, { img: photos.doctor(1700, 1100), label: 'Smiling doctor in a white coat' }, { clip: 'tablets', label: 'Tablets turning slowly' },
+  { clip: 'pharmacist', label: 'Pharmacist checking a medicine' }, { img: photos.checkup(1700, 1100), label: 'Doctor checking blood pressure' },
+];
+
+function Hero() {
+  const [at, setAt] = useState(0);
+  const [on, setOn] = useState(() => !calm());
+  useEffect(() => { if (!on) return; const t = setTimeout(() => setAt((at + 1) % slides.length), 6000); return () => clearTimeout(t); }, [at, on]);
+  return (
+    <section className="relative h-[calc(100svh-4rem)] lg:h-[calc(100svh-5rem)] min-h-130 overflow-hidden bg-ink">
+      {slides.map((s, i) => <div key={s.label} aria-hidden={i !== at} className={`absolute inset-0 transition-opacity duration-1000 ${i === at ? 'opacity-100' : 'opacity-0'}`}>{s.clip ? <Clip name={s.clip} label={s.label} active={i === at && on} className={cover} /> : <img src={s.img} alt={s.label} className={`${cover} ${i === at ? 'zoom' : ''}`} />}</div>)}
+      <div className="absolute inset-0 bg-linear-to-t from-ink via-ink/45 to-ink/15" />
+      <div className={`absolute inset-x-0 bottom-0 ${pad} pb-10 flex flex-wrap items-end justify-between gap-8`}>
+        <div className="max-w-2xl"><h1 className="font-display text-5xl sm:text-6xl xl:text-7xl leading-[1.05] text-balance">Good care, close to home</h1>
+          <div className="mt-7 flex flex-wrap gap-3"><a href="#book" className={`${btn} bg-cream text-ink hover:bg-white`}>Book a visit</a><a id="try-ai-btn" href="#chat" className={`${btn} border border-cream text-cream hover:bg-cream/15`}><MessageCircle className="w-5 h-5" />Chat with Aurora</a></div></div>
+        <div className="flex items-center gap-1"><button aria-label={on ? 'Pause slides' : 'Play slides'} onClick={() => setOn(!on)} className="w-11 h-11 grid place-items-center">{on ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}</button>{slides.map((s, i) => <button key={s.label} aria-label={`Slide ${i + 1}`} aria-current={i === at} onClick={() => setAt(i)} className="w-6 h-11 grid place-items-center"><span className={`w-0.5 transition-all ${i === at ? 'h-6 bg-gold' : 'h-3.5 bg-cream/60'}`} /></button>)}</div>
+      </div>
+    </section>
+  );
+}
+
+// Portraits that move by themselves and turn in 3D while they cross the screen.
+function DoctorStrip() {
+  const row = useRef<HTMLUListElement>(null);
+  const [at, setAt] = useState(0);
+  const [hold, setHold] = useState(calm);
+  const go = (n: number) => { const i = (n + doctors.length) % doctors.length; const r = row.current!; r.scrollTo({ left: i * (r.children[1] as HTMLElement).offsetLeft - i * (r.children[0] as HTMLElement).offsetLeft, behavior: 'smooth' }); setAt(i); };
+  useEffect(() => { if (hold) return; const t = setInterval(() => { const b = row.current!.getBoundingClientRect(); if (b.top < innerHeight && b.bottom > 0) go(at + 1); }, 3200); return () => clearInterval(t); }, [at, hold]);
+  return (
+    <section className="bg-ink py-20 overflow-hidden" onPointerEnter={() => setHold(true)} onPointerLeave={() => setHold(calm())} onFocus={() => setHold(true)} onBlur={() => setHold(calm())}>
+      <div className={`${pad} flex flex-wrap items-end justify-between gap-4`}><h2 className={h2}>Meet the doctors</h2><Arrows at={at} of={doctors.length} go={(s) => go(at + s)} /></div>
+      <ul ref={row} className={`relative mt-10 flex gap-5 overflow-x-auto snap-x scroll-px-5 sm:scroll-px-10 lg:scroll-px-14 [scrollbar-width:none] ${pad}`}>{doctors.map((d) => (
+        <li key={d.name} className="snap-start shrink-0 w-64 sm:w-76 perspective-distant"><button onClick={() => bookDoctor(d.name)} className="turn group block w-full text-left"><span className="block overflow-hidden rounded-t-full"><img src={d.photo(620, 800)} alt={d.name} loading="lazy" className="w-full aspect-[3/4] object-cover bg-pine transition-transform duration-700 group-hover:scale-105" /></span><span className="mt-4 block border-t border-cream/40 pt-3"><b className="font-display font-normal text-2xl block">{d.name}</b><span className="block text-cream/80">{d.role}, {d.branch}</span><span className="block mt-1 text-gold">{d.fee}, book now</span></span></button></li>))}</ul>
+      <p className={`${pad} mt-8`}><a href="#doctors" className={more}>All doctors and timings</a></p>
+    </section>
+  );
+}
+
+const films = [
+  ['paracetamol', 'Paracetamol', 'For pain and fever. Many cold medicines already contain it, so check the pack before taking two together.', 'pharmacy', 'Order for pickup'],
+  ['pressure', 'Blood pressure', 'High pressure often has no symptoms. A short check at the branch tells you where you stand.', 'book', 'Book a checkup'],
+  ['lab', 'Lab tests', 'Twelve common tests, with the price and how to prepare for each one.', 'lab', 'See the tests'],
+];
+function Films() {
+  const [at, setAt] = useState(0);
+  const [name, title, text, to, action] = films[at];
+  return (
+    <section className="relative h-[86svh] min-h-130 overflow-hidden bg-ink">
+      <Clip key={name} name={name} label={title} controls className="fade absolute! inset-0 [&_div]:left-auto [&_div]:right-5 [&_div]:top-5 [&_div]:bottom-auto" />
+      <div className="absolute inset-0 pointer-events-none bg-linear-to-t from-ink via-ink/40 to-transparent" />
+      <div className={`absolute inset-x-0 bottom-0 ${pad} pb-8 flex flex-wrap items-end justify-between gap-6`}><div key={name} className="fade max-w-xl"><h2 className={h2}>{title}</h2><p className="mt-3 text-lg">{text}</p><p className="mt-3 flex gap-6"><a href={'#' + to} className={more}>{action}</a><a href="#videos" className={more}>All videos</a></p></div><Arrows at={at} of={films.length} go={(s) => setAt((at + s + films.length) % films.length)} /></div>
+    </section>
+  );
+}
+
+function BranchMap() {
+  const [i, setI] = useState(0);
+  const b = branches[i];
+  return (
+    <section className="relative bg-ink"><iframe key={b.name} title={`Map of ${b.name}`} src={b.embed} loading="lazy" className="block w-full h-[72svh] min-h-120 border-0" />
+      <div className="lg:absolute lg:left-14 lg:bottom-14 lg:w-96 lg:rounded-2xl bg-ink p-7"><div className="grid grid-cols-2 rounded-lg bg-cream/10 p-1">{branches.map((x, k) => <button key={x.name} aria-pressed={k === i} onClick={() => setI(k)} className={`h-11 rounded-md ${k === i ? 'bg-cream text-ink font-semibold' : ''}`}>{x.name}</button>)}</div><p className="mt-5 text-lg">{b.address}</p><p className="text-cream/80">{b.hours}</p><a href={b.map} target="_blank" rel="noreferrer" className={`${btn} mt-5 bg-cream text-ink hover:bg-white`}><Navigation className="w-5 h-5" />Get directions</a></div>
+    </section>
+  );
+}
 
 export default function LandingPage() {
   const reviews = useList<Review>('reviews').sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 3);
   return (
-    <div id="landing-page" className="bg-white text-slate-600 text-base">
-      <section className="bg-linear-120 from-teal-100 via-white to-lime-100 overflow-hidden">
-        <div className={`${wrap} py-12 lg:py-16 grid xl:grid-cols-2 gap-12 items-center`}>
-          <div>
-            <h1 className="text-[2.7rem] sm:text-6xl font-bold tracking-tight leading-[1.08] text-slate-900">Easily find<br />your <span className="text-teal-600">right doctor</span></h1>
-            <p className="mt-5 text-lg max-w-md">Book a visit in Islamabad E-11 or Wah Cantt, order medicines, or ask Aurora about your symptoms.</p>
-            <div className="mt-7 flex flex-wrap gap-3"><a href="#book" className={main}>Book a visit</a><a id="try-ai-btn" href="#chat" className={line}><MessageCircle className="w-5 h-5" />Chat with Aurora</a></div>
-            <a href="#doctors" className="mt-8 flex items-center gap-4"><span className="flex -space-x-3">{doctors.map((d) => <img key={d.name} src={d.photo(96, 96)} alt="" className="w-12 h-12 rounded-full border-3 border-white object-cover bg-teal-200" />)}</span><span><b className="text-slate-900">{doctors.length} specialists</b><br />at {branches.length} branches</span></a>
-          </div>
-          <div className="relative mx-auto w-full max-w-md aspect-square">
-            <div className="absolute inset-3 translate-x-4 translate-y-4 border-2 border-dashed border-teal-500 rounded-[58%_42%_38%_62%/48%_56%_44%_52%]" />
-            <div className="absolute inset-3 bg-teal-500 rounded-[58%_42%_38%_62%/48%_56%_44%_52%] overflow-hidden"><img src={photos.doctor(900, 900)} alt="Smiling doctor in a white coat" className="w-full h-full object-cover" /></div>
-            <img src={doctors[4].photo(360, 360)} alt="Doctor at her desk" className="absolute -left-2 bottom-0 w-36 h-36 sm:w-44 sm:h-44 rounded-full border-8 border-white object-cover bg-teal-200" /><Ring c="top-6 left-2" /><Ring c="bottom-2 right-10" />
-          </div>
-        </div>
+    <div id="landing-page" className="bg-ink text-cream text-base">
+      <Hero />
+      <section className={`${pad} bg-pine py-20 text-center`}><p className="rise mx-auto max-w-4xl font-display text-2xl sm:text-[2rem] leading-snug text-balance">{doctors.length} specialists see patients in Islamabad E-11 and Wah Cantt. Pick a doctor, choose a free time, and get your token before you leave home.</p><a href="#book" className={`${more} mt-7`}>See free times</a></section>
+      <DoctorStrip />
+      <Films />
+      <section className={`${pad} bg-cream text-ink py-20`}>
+        <h2 className={`${h2} text-center`}>From our pharmacy</h2>
+        <ul className="mt-12 grid grid-cols-2 xl:grid-cols-4 gap-x-6 gap-y-12">{medicines.filter((_, i) => [0, 1, 3, 10, 11, 12, 13, 15].includes(i)).map((m) => (
+          <li key={m.name} className="rise"><a href="#pharmacy" className="group block"><span className="block rounded-full bg-white aspect-square perspective-near"><img src={medicineImage(m.name)} alt={m.name} loading="lazy" className="float3d w-full h-full object-contain p-[9%]" /></span><span className="mt-5 block border-t border-ink/50 pt-3"><b className="font-display font-normal text-xl sm:text-2xl block">{m.name}</b>{m.kind}, {rs(m.price)}</span></a></li>))}</ul>
+        <p className="mt-12 text-center"><a href="#pharmacy" className={`${btn} bg-ink text-cream hover:bg-pine`}>Open the pharmacy</a></p>
       </section>
-      <div className="bg-teal-500 text-white"><div className={`${wrap} py-6 grid grid-cols-2 lg:grid-cols-4 gap-6 text-center`}>{[[doctors.length, 'Specialist doctors', 'doctors'], [branches.length, 'Hospital branches', 'branches'], [medicines.length, 'Pharmacy items', 'pharmacy'], [labTests.length, 'Lab tests', 'lab']].map(([n, t, to]) => <a key={t} href={'#' + to} className="hover:underline"><b className="block text-4xl">{n}</b><span className="font-semibold">{t}</span></a>)}</div></div>
-
-      <section className={`${wrap} py-16`}><h2 className={`${h2} mb-8`}>Comprehensive <span className="text-teal-600">healthcare</span> services</h2><ServiceCards /></section>
-
-      <section className={wrap}><div className="overflow-hidden rounded-3xl bg-teal-500 text-white grid md:grid-cols-2"><div className="p-8 sm:p-12"><h2 className="text-3xl sm:text-4xl font-bold leading-tight">Easy online appointment booking</h2><p className="mt-3 text-lg font-medium">No login needed. Choose your own time.</p><a href="#book" className={`${btn} mt-6 bg-white text-teal-800 hover:bg-teal-50`}>Book now</a></div><img src={photos.booking(900, 700)} alt="Doctor waiting at his desk" loading="lazy" className="w-full h-72 md:h-full object-cover md:rounded-l-[10rem] bg-teal-700" /></div></section>
-
-      <section className={`${wrap} py-16`}><div className="mb-8 flex flex-wrap items-end justify-between gap-4"><h2 className={h2}>Experts for <span className="text-teal-600">your health</span></h2><All to="doctors">See all doctors</All></div><div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-5">{doctors.slice(0, 3).map((d) => <DoctorCard key={d.name} d={d} />)}</div></section>
-
-      <section className="bg-lime-50 py-16"><div className={wrap}>
-        <h2 className={`${h2} text-center`}>Simple, clear and patient focused</h2>
-        <img src={photos.checkup(1400, 620)} alt="Doctor checking a patient's blood pressure" loading="lazy" className="mt-8 w-full h-72 sm:h-96 object-cover rounded-3xl bg-teal-200" />
-        <ol className="-mt-14 relative px-3 sm:px-8 grid sm:grid-cols-2 xl:grid-cols-4 gap-4">{[['Choose a doctor', 'Compare timings and fees.', 'doctors'], ['Pick a time', 'Only free times are shown.', 'book'], ['Get your token', 'Save it to Gmail or Calendar.', 'book'], ['Reach the branch', 'Open live directions.', 'branches']].map(([t, x, to], i) => <li key={t}><a href={'#' + to} className="block h-full bg-white rounded-2xl p-5 shadow-lg shadow-teal-900/10 hover:outline-2 outline-teal-500"><b className="text-teal-600">{i + 1}</b><b className="mt-2 block text-slate-900">{t}</b>{x}</a></li>)}</ol>
-        <div className="mt-12 grid lg:grid-cols-3 gap-5">
-          <div className="rounded-3xl bg-lime-300 text-teal-950 p-7"><p className="flex items-center gap-3 text-xl font-bold"><Clock className="w-7 h-7" />Opening hours</p>{branches.map((b) => <p key={b.name} className="mt-4"><b>{b.name}</b><br />{b.hours}</p>)}</div>
-          <div className="rounded-3xl bg-teal-500 text-white p-7"><p className="flex items-center gap-3 text-xl font-bold"><MapPin className="w-7 h-7" />Our locations</p>{branches.map((b) => <p key={b.name} className="mt-4 font-medium">{b.address}<br /><a href={b.map} target="_blank" rel="noreferrer" className="underline font-bold">Get directions</a></p>)}</div>
-          <div className="rounded-3xl bg-teal-900 text-white p-7 flex flex-col"><p className="flex items-center gap-3 text-xl font-bold"><CalendarCheck className="w-7 h-7" />Appointments</p><p className="mt-4 mb-5">See, check or cancel your visits, tests and orders in one place.</p><a href="#appointments" className={`${btn} mt-auto self-start bg-white text-teal-900`}>My appointments</a></div>
-        </div>
-      </div></section>
-
-      <section className={`${wrap} py-16`}><div className="mb-8 flex flex-wrap items-end justify-between gap-4"><h2 className={h2}>What patients <span className="text-teal-600">say</span></h2><All to="reviews">All reviews</All></div><ul className="grid md:grid-cols-3 gap-5">{reviews.map((r) => <ReviewCard key={r.id} r={r} />)}</ul></section>
-
-      <footer className="bg-teal-950 text-teal-100"><div className={`${wrap} py-10 grid sm:grid-cols-3 gap-8`}><p><b className="text-white text-lg">Healthcare Bot</b><br />Doctors, pharmacy, lab and AI chat in one place.</p><p className="flex flex-col gap-2 underline"><a href="#book">Book a visit</a><a href="#branches">Branches and map</a><a href="#faq">FAQs</a></p><p>Demo project. The hospital, doctors, records and sample reviews are not real. Photos: Unsplash. In an emergency call 1122.</p></div></footer>
+      <section className={`${pad} bg-cream pb-20`}><h2 className={`${h2} text-ink mb-8`}>What you can do here</h2><ServiceCards /></section>
+      <BranchMap />
+      <section className={`${pad} bg-pine py-20`}><div className="mb-8 flex flex-wrap items-end justify-between gap-4"><h2 className={h2}>What patients say</h2><a href="#reviews" className={more}>All reviews</a></div><ul className="grid md:grid-cols-3 gap-5">{reviews.map((r) => <ReviewCard key={r.id} r={r} />)}</ul></section>
+      <footer className={`${pad} py-16 text-center`}><Logo big /><p className="mt-8 flex flex-wrap justify-center gap-x-8">{[['Book a visit', 'book'], ['Branches and map', 'branches'], ['FAQs', 'faq'], ['Contact', 'contact']].map(([t, to]) => <a key={to} href={'#' + to} className={more}>{t}</a>)}</p><p className="mt-8 mx-auto max-w-2xl text-cream/75">Demo project. The hospital, doctors, records and sample reviews are not real. Photos: Unsplash. Videos: Pexels. In an emergency call 1122.</p></footer>
     </div>
   );
 }

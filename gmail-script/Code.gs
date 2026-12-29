@@ -1,5 +1,5 @@
 // Sends appointment emails from your own Gmail. Setup steps are in README.md.
-var DOCTORS = ['Dr. Bilal Ahmed', 'Dr. Ayesha Khan', 'Dr. Usman Tariq', 'Dr. Imran Qureshi', 'Dr. Sana Malik', 'Dr. Hina Raza'];
+var DOCTORS = ['Dr. Bilal Ahmed', 'Dr. Ayesha Khan', 'Dr. Usman Tariq', 'Dr. Imran Qureshi', 'Dr. Sana Malik', 'Dr. Hina Raza', 'Dr. Hamza Sheikh', 'Dr. Mahnoor Javed', 'Dr. Faisal Mehmood', 'Dr. Sadia Akram', 'Dr. Kamran Yousaf', 'Dr. Rabia Siddiqui'];
 var MAPS = { 'Islamabad E-11': '33.697603,72.971038', 'Wah Cantt': '33.7774812,72.7311438' };
 var TITLES = { booked: 'Your appointment is booked', confirmed: 'Your appointment is confirmed', cancelled: 'Your appointment is cancelled' };
 

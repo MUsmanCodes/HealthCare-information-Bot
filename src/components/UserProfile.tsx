@@ -301,7 +301,7 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
   };
 
   return (
-    <div className="relative min-h-dvh bg-teal-50 text-slate-900 font-sans overflow-x-hidden flex items-center justify-center py-12 px-4" id="user-profile">
+    <div className="relative min-h-dvh bg-cream text-slate-900 font-sans overflow-x-hidden flex items-center justify-center py-12 px-4" id="user-profile">
       <div className="relative z-10 w-full max-w-md">
         {currentUser ? (
           // USER PROFILE LOGGED IN DASHBOARD

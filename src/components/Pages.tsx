@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Baby, Brain, CalendarPlus, Check, Clock, FlaskConical, HeartPulse, MapPin, MessageCircle, Minus, Navigation, Phone, Pill, Plus, Search, Smile, Star, Stethoscope, UserRound } from 'lucide-react';
+import { ArrowRight, Baby, Bone, Brain, CalendarPlus, Check, Clock, Ear, Eye, FlaskConical, HeartHandshake, HeartPulse, MapPin, MessageCircle, Minus, Navigation, Phone, Pill, Plus, Salad, Search, Smile, Sparkles, Star, Stethoscope, UserRound } from 'lucide-react';
 import { addDoc, collection } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useList } from '../lib/useList';
 import { Booking, Doctor, Order, Review, branches, doctors, freeSlots, isoDay, labTests, medicines, newBooking, newToken, photos, rs, showDay, showTime } from '../lib/hospital';
 import { calendarLink, gmailLink, sendEmail } from '../lib/notify';
 import { ActiveTab, UserProfile } from '../types';
+import { Clip, medicineImage } from './Media';
 
 type User = UserProfile | null;
 export const btn = 'inline-flex items-center justify-center gap-2 h-12 px-6 rounded-lg font-semibold';
@@ -13,11 +14,11 @@ export const main = `${btn} bg-teal-600 hover:bg-teal-700 text-white disabled:bg
 export const line = `${btn} border-2 border-teal-600 text-teal-800 hover:bg-teal-50`;
 const field = 'mt-1.5 w-full h-12 px-4 rounded-xl border border-slate-300 bg-white text-slate-900 text-base';
 const label = 'block text-sm font-semibold text-slate-700';
-const card = 'bg-white rounded-2xl border border-slate-200';
-export const deptIcons = [HeartPulse, Baby, Brain, Stethoscope, UserRound, Smile];
+const card = 'bg-white text-slate-600 rounded-2xl border border-slate-200';
+export const deptIcons = [HeartPulse, Baby, Brain, Stethoscope, UserRound, Smile, Bone, Sparkles, Ear, Eye, Salad, HeartHandshake];
 
-export const Page = ({ id, title, text, children }: { id: string; title: string; text?: string; children: React.ReactNode }) => (
-  <div id={`page-${id}`} className="min-h-dvh bg-teal-50 text-base text-slate-600"><div className="max-w-6xl mx-auto px-4 sm:px-8 py-8 sm:py-10"><h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900">{title}</h1>{text && <p className="mt-2 max-w-2xl">{text}</p>}<div className="mt-7">{children}</div></div></div>
+export const Page = ({ id, title, text, film, children }: { id: string; title: string; text?: string; film?: string; children: React.ReactNode }) => (
+  <div id={`page-${id}`} className="min-h-[calc(100dvh-4rem)] bg-cream text-base text-slate-600"><div className={`relative overflow-hidden bg-pine text-cream text-center px-4 ${film ? 'py-20 sm:py-24' : 'py-10 sm:py-12'}`}>{film && <><Clip name={film} label={title} className="absolute inset-0 w-full h-full object-cover" /><span className="absolute inset-0 bg-ink/60" /></>}<h1 className="relative font-display text-4xl sm:text-5xl">{title}</h1>{text && <p className="relative mt-3 mx-auto max-w-2xl text-balance">{text}</p>}</div><div className="max-w-6xl mx-auto px-4 sm:px-8 py-8 sm:py-10">{children}</div></div>
 );
 export const Stars = ({ n }: { n: number }) => <span className="inline-flex" role="img" aria-label={`${n} out of 5 stars`}>{[1, 2, 3, 4, 5].map((i) => <Star key={i} className={`w-5 h-5 ${i <= Math.round(n) ? 'fill-amber-400 text-amber-400' : 'text-slate-300'}`} />)}</span>;
 const average = (r: Review[]) => (r.length ? r.reduce((a, x) => a + x.rating, 0) / r.length : 0);
@@ -52,7 +53,7 @@ export function Doctors() {
   const [q, setQ] = useState('');
   const shown = doctors.filter((d) => (!role || d.role === role) && (!branch || d.branch === branch) && (d.name + d.role + d.dept + d.about).toLowerCase().includes(q.toLowerCase()));
   return (
-    <Page id="doctors" title="Our doctors" text="Search by name, problem, specialty or branch.">
+    <Page id="doctors" title="Our doctors" text="Search by name, problem, specialty or branch." film="care">
       <div className={`${card} p-5 grid sm:grid-cols-3 gap-4`}>
         <label className={label}>Name or problem<input id="doc-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. migraine" className={field} /></label>
         <label className={label}>Specialty<select id="doc-role" value={role} onChange={(e) => setRole(e.target.value)} className={field}><option value="">Any specialty</option>{doctors.map((d) => <option key={d.role}>{d.role}</option>)}</select></label>
@@ -65,13 +66,13 @@ export function Doctors() {
 }
 
 const services: [any, string, string, ActiveTab][] = [
-  [MessageCircle, 'Ask Aurora', 'Chat about symptoms, medicines and timings.', 'chat'], [Stethoscope, 'Doctor specialists', 'Six specialists with timings and fees.', 'doctors'],
+  [MessageCircle, 'Ask Aurora', 'Chat about symptoms, medicines and timings.', 'chat'], [Stethoscope, 'Doctor specialists', `${doctors.length} specialists with timings and fees.`, 'doctors'],
   [MapPin, 'Two branches', 'Islamabad E-11 and Wah Cantt, with live map.', 'branches'], [Pill, 'Pharmacy', 'Search medicines and order for pickup.', 'pharmacy'],
   [FlaskConical, 'Lab tests', 'Blood tests, ECG and X-ray with preparation.', 'lab'], [CalendarPlus, 'Book a visit', 'Choose a doctor, day and time.', 'book'],
 ];
 export const ServiceCards = () => (
   <ul className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">{services.map(([Icon, t, x, tab]) => (
-    <li key={tab}><a href={'#' + tab} className="group h-full flex gap-4 p-5 rounded-2xl bg-white border-2 border-teal-100 hover:border-teal-500"><span className="w-14 h-14 shrink-0 rounded-full bg-teal-100 text-teal-700 grid place-items-center"><Icon className="w-7 h-7" /></span><span><b className="flex items-center gap-2 text-lg text-slate-900">{t}<ArrowRight className="w-5 h-5 text-teal-600 transition-transform group-hover:translate-x-1" /></b>{x}</span></a></li>))}</ul>
+    <li key={tab}><a href={'#' + tab} className="group h-full flex gap-4 p-5 rounded-2xl bg-white text-slate-600 border-2 border-teal-100 hover:border-teal-500"><span className="w-14 h-14 shrink-0 rounded-full bg-teal-100 text-teal-700 grid place-items-center"><Icon className="w-7 h-7" /></span><span><b className="flex items-center gap-2 text-lg text-slate-900">{t}<ArrowRight className="w-5 h-5 text-teal-600 transition-transform group-hover:translate-x-1" /></b>{x}</span></a></li>))}</ul>
 );
 export const Services = () => (
   <Page id="services" title="Services" text="Open any service to use it.">
@@ -151,16 +152,16 @@ export function Pharmacy({ user }: { user: User }) {
     setToken(o.tokenNumber);
   };
   return (
-    <Page id="pharmacy" title="Pharmacy" text="Order for pickup at a branch. Medicines marked Prescription are given only at the counter with your doctor's slip.">
+    <Page id="pharmacy" film="tablets" title="Pharmacy" text="Order for pickup at a branch. Medicines marked Prescription are given only at the counter with your doctor's slip.">
       <div className="grid lg:grid-cols-[1.7fr_1fr] gap-6 items-start">
         <div>
           <div className="flex flex-wrap gap-3"><label className="relative grow"><Search className="absolute left-3 top-3.5 w-5 h-5 text-slate-400" /><input id="med-q" aria-label="Search medicines" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search medicines" className={`${field} mt-0 pl-11`} /></label><select aria-label="Type" value={kind} onChange={(e) => setKind(e.target.value)} className={`${field} mt-0 w-auto`}><option value="">All types</option>{[...new Set(medicines.map((m) => m.kind))].map((k) => <option key={k}>{k}</option>)}</select></div>
           <ul className="mt-4 grid sm:grid-cols-2 gap-3">{shown.map((m) => (
-            <li key={m.name} className={`${card} p-4 flex items-center justify-between gap-3`}><span><b className="block text-slate-900">{m.name}</b>{m.kind}, {rs(m.price)}</span>
+            <li key={m.name} className={`${card} p-4 flex flex-wrap items-center justify-between gap-3`}><span className="group block w-full rounded-xl bg-cream perspective-near"><img src={medicineImage(m.name)} alt={m.name} loading="lazy" className="float3d mx-auto h-48 object-contain p-3" /></span><span><b className="block text-slate-900">{m.name}</b>{m.kind}, {rs(m.price)}</span>
               {m.rx ? <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-sm font-semibold">Prescription</span> : cart[m.name] ? <span className="flex items-center gap-2"><button aria-label={`Remove ${m.name}`} onClick={() => add(m.name, -1)} className="w-10 h-10 rounded-lg bg-teal-100 text-teal-800 grid place-items-center"><Minus className="w-4 h-4" /></button><b className="w-5 text-center">{cart[m.name]}</b><button aria-label={`Add ${m.name}`} onClick={() => add(m.name, 1)} className="w-10 h-10 rounded-lg bg-teal-100 text-teal-800 grid place-items-center"><Plus className="w-4 h-4" /></button></span> : <button onClick={() => add(m.name, 1)} className="h-10 px-4 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold">Add</button>}</li>))}
             {!shown.length && <li className={`${card} p-6`}>No medicine found.</li>}</ul>
         </div>
-        <form onSubmit={order} className={`${card} p-6 grid gap-4 lg:sticky lg:top-6`}>
+        <form onSubmit={order} className={`${card} p-6 grid gap-4 lg:sticky lg:top-26`}>
           <h2 className="text-xl font-bold text-slate-900">Your order</h2>
           {token && <p role="status" className="p-4 rounded-xl bg-teal-100 text-teal-900">Order placed. Token <b>{token}</b>. See it in <a href="#appointments" className="underline font-semibold">My Appointments</a>.</p>}
           {items.length ? items.map((m) => <p key={m.name} className="flex justify-between gap-3"><span>{m.name} x{cart[m.name]}</span><b className="text-slate-900">{rs(m.price * cart[m.name])}</b></p>) : !token && <p>Add medicines from the list.</p>}
@@ -184,10 +185,10 @@ export function Lab({ user }: { user: User }) {
     setToken(o.tokenNumber);
   };
   return (
-    <Page id="lab" title="Lab tests" text="See the price and how to prepare, then book a day.">
+    <Page id="lab" film="scan" title="Lab tests" text="See the price and how to prepare, then book a day.">
       <div className="grid lg:grid-cols-[1.7fr_1fr] gap-6 items-start">
         <ul className="grid sm:grid-cols-2 gap-3">{labTests.map((x) => <li key={x.name}><button aria-pressed={x.name === form.test} onClick={() => { setToken(''); setForm({ ...form, test: x.name }); document.getElementById('lab-form')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }} className={`w-full h-full text-left p-4 rounded-2xl border-2 bg-white ${x.name === form.test ? 'border-teal-600' : 'border-slate-200 hover:border-teal-300'}`}><b className="flex justify-between gap-3 text-slate-900"><span>{x.name}</span><span className="whitespace-nowrap">{rs(x.price)}</span></b><span className="block mt-1">{x.prep}</span><span className="text-sm">Report: {x.ready}</span></button></li>)}</ul>
-        <form id="lab-form" onSubmit={submit} className={`${card} p-6 grid gap-4 lg:sticky lg:top-6`}>
+        <form id="lab-form" onSubmit={submit} className={`${card} p-6 grid gap-4 lg:sticky lg:top-26`}>
           <h2 className="text-xl font-bold text-slate-900">{t.name}</h2><p>{t.prep}. Report: {t.ready.toLowerCase()}. <b className="text-slate-900">{rs(t.price)}</b></p>
           {token ? <p role="status" className="p-4 rounded-xl bg-teal-100 text-teal-900">Test booked for {showDay(form.date)}. Token <b>{token}</b>. See it in <a href="#appointments" className="underline font-semibold">My Appointments</a>.</p> : <>
             <label className={label}>Patient name<input id="lab-name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={field} /></label><label className={label}>Date<input id="lab-date" type="date" required min={isoDay()} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className={field} /></label><label className={label}>Branch<select value={form.branch} onChange={(e) => setForm({ ...form, branch: e.target.value })} className={field}>{branches.map((b) => <option key={b.name}>{b.name}</option>)}</select></label><button className={main}>Book test</button></>}
@@ -253,6 +254,23 @@ export function Reviews({ user }: { user: User }) {
   );
 }
 
+const films: [string, string, string, ActiveTab, string][] = [
+  ['paracetamol', 'Paracetamol', 'For pain and fever. Follow the pack, and do not take two medicines that both contain it.', 'pharmacy', 'Order'],
+  ['tablets', 'Taking tablets safely', 'Take tablets with water and at the same time each day. Keep them away from children.', 'pharmacy', 'Pharmacy'],
+  ['pressure', 'Blood pressure check', 'Sit quietly for 5 minutes first, keep your feet flat and your arm at heart level.', 'book', 'Book a checkup'],
+  ['doctor', 'Heart and lung check', 'The doctor listens for the heartbeat and breathing sounds. It is quick and painless.', 'doctors', 'Find a doctor'],
+  ['scan', 'Reading an X-ray', 'Tell the staff before an X-ray if you may be pregnant.', 'lab', 'Lab tests'],
+  ['lab', 'Blood under the microscope', 'A blood count looks at red cells, white cells and platelets.', 'lab', 'Lab tests'],
+  ['care', 'Visiting a patient', 'Wash your hands before and after, and keep the visit short.', 'branches', 'Branches'],
+  ['consult', 'Talking to a doctor online', 'Write down your symptoms, medicines and questions before you start.', 'chat', 'Ask Aurora'],
+  ['pharmacist', 'At the pharmacy', 'Show your prescription, and ask how and when to take each medicine.', 'pharmacy', 'Pharmacy'],
+];
+export const Videos = () => (
+  <Page id="videos" title="Health videos" text="Short silent clips that play here. General information only, not advice for your own case.">
+    <ul className="grid sm:grid-cols-2 xl:grid-cols-3 gap-5">{films.map(([name, title, text, to, action]) => <li key={name} className={`${card} overflow-hidden flex flex-col`}><Clip name={name} label={title} controls className="aspect-[4/3] bg-pine" /><div className="p-5 grow flex flex-col"><h2 className="font-display text-2xl text-slate-900">{title}</h2><p className="mt-2 mb-3">{text}</p><a href={'#' + to} className="mt-auto font-semibold text-teal-700 underline">{action}</a></div></li>)}</ul>
+  </Page>
+);
+
 export const Plans = ({ user }: { user: User }) => (
   <Page id="pricing" title="Plans" text="Demo pricing. No payment is taken.">
     <div className="grid md:grid-cols-3 gap-5">{([['Free', 0, ['Chat with Aurora', 'Book visits and lab tests', 'Order from the pharmacy'], 'chat'], ['Family', 1500, ['Everything in Free', 'Up to 5 family members', '10% off lab tests'], 'contact'], ['Professional', 3000, ['Everything in Family', 'Web search in AI answers', 'Priority support'], 'profile']] as [string, number, string[], ActiveTab][]).map(([n, p, x, tab], i) => <div key={n} className={`rounded-3xl p-7 flex flex-col ${i === 1 ? 'bg-teal-900 text-teal-50' : 'bg-white border border-slate-200'}`}><h2 className={`text-xl font-bold ${i === 1 ? 'text-white' : 'text-slate-900'}`}>{n}</h2><p className="mt-2"><b className={`text-4xl ${i === 1 ? 'text-white' : 'text-slate-900'}`}>{rs(p)}</b> per month</p><ul className="mt-5 mb-7 grid gap-2">{x.map((t) => <li key={t} className="flex gap-3"><Check className="w-5 h-5 mt-0.5 shrink-0 text-teal-500" />{t}</li>)}</ul><a href={'#' + tab} className={`mt-auto ${i === 1 ? `${btn} bg-lime-300 text-teal-950` : main}`}>{i === 0 ? 'Start for free' : i === 1 ? 'Ask about it' : user?.isPremium ? 'Already active' : 'Try it'}</a></div>)}</div>
@@ -265,7 +283,7 @@ const faqs = [
   ['Will I get an email?', 'Yes, when the hospital has set up its Gmail. Until then use Open in Gmail or Add to Google Calendar after booking.'],
   ['How do I cancel?', 'Open My Appointments and press Cancel. The time becomes free for others.'],
   ['Where is my data saved?', 'In your own browser, so it does not show on other devices. If you connect Gemini AI, chat messages go to Google. Please do not enter private medical records.'],
-  ['Is this a real hospital?', 'No. Doctors, prices, records and sample reviews are made up for this demo. The photos show models from Unsplash, not these doctors.'],
+  ['Is this a real hospital?', 'No. Doctors, prices, records and sample reviews are made up for this demo. The photos show models from Unsplash, not these doctors. Medicine pictures are 3D drawings, and the videos are from Pexels.'],
 ];
 export const Faq = () => <Page id="faq" title="Common questions"><div className={`${card} px-6 divide-y divide-slate-200`}>{faqs.map(([q, a], i) => <details key={q} open={i === 0} className="group py-5"><summary className="cursor-pointer list-none flex justify-between gap-4 text-lg font-semibold text-slate-900">{q}<ArrowRight className="w-5 h-5 mt-1 shrink-0 text-teal-600 transition-transform group-open:rotate-90" /></summary><p className="mt-3 max-w-2xl">{a}</p></details>)}</div></Page>;
 
