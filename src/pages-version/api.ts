@@ -30,8 +30,11 @@ async function gemini(path: string, body: any) {
 }
 
 async function chat({ messages, model, attachment, useWebSearch }: any) {
-  if (!getAiKey()) return { text: hospitalAnswer(messages, attachment), sources: [] };
-  let system = healthcareSystemInstruction;
+  if (!getAiKey()) {
+    const me = users().find((u) => u.token === localStorage.getItem('healthcare_auth_token'));
+    return { text: await hospitalAnswer(messages, attachment, me?.uid || 'anonymous'), sources: [] };
+  }
+  let system = healthcareSystemInstruction + `\n\nYour name is Aurora. Today is ${new Date().toDateString()}. Reply in the language of the user's last message. If it is Roman Urdu, reply in simple Roman Urdu. Keep answers short. You cannot create bookings: ask the user to use the Book a visit form. For possible emergencies, first tell the user to call the local emergency number (Pakistan: 1122 or 115).`;
   if (model === 'gpt-wrapper') system += '\n\nBe concise, highly structured, direct and slightly formal.';
   if (model === 'deepseek-wrapper') system += '\n\nExplain your reasoning step by step before the main answer.';
   const contents = messages.map((m: any, i: number) => {
@@ -47,7 +50,8 @@ async function chat({ messages, model, attachment, useWebSearch }: any) {
   let out;
   try {
     out = await gemini(`${wanted}:generateContent`, body);
-  } catch {
+  } catch (e: any) {
+    if (/api key/i.test(e.message)) throw new Error('Your Gemini key is not valid. Press "AI connected" and add it again.');
     out = await gemini('gemini-flash-latest:generateContent', body);
   }
   const c = out.candidates?.[0];

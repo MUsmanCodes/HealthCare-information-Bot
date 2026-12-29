@@ -53,4 +53,4 @@ export interface UserFeedback {
   createdAt: string;
 }
 
-export type ActiveTab = 'landing' | 'chat' | 'admin' | 'profile' | 'faq' | 'contact' | 'pricing';
+export type ActiveTab = 'landing' | 'chat' | 'admin' | 'appointments' | 'profile' | 'faq' | 'contact' | 'pricing';

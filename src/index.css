@@ -6,17 +6,17 @@
 @theme {
   --font-sans: "Figtree Variable", "Segoe UI", system-ui, sans-serif;
   --text-xs: 0.8125rem;
-  --color-teal-50: #eefaf4;
-  --color-teal-100: #d5f5e6;
-  --color-teal-200: #aeebcf;
-  --color-teal-300: #7fdcb3;
-  --color-teal-400: #4cc795;
-  --color-teal-500: #12a876;
-  --color-teal-600: #0a7f58;
-  --color-teal-700: #08694a;
-  --color-teal-800: #0b5540;
-  --color-teal-900: #0e4033;
-  --color-teal-950: #0a2c24;
+  --color-teal-50: #effaf6;
+  --color-teal-100: #d6f3e9;
+  --color-teal-200: #aee6d3;
+  --color-teal-300: #79d2b7;
+  --color-teal-400: #46b997;
+  --color-teal-500: #22997a;
+  --color-teal-600: #137a60;
+  --color-teal-700: #0f6350;
+  --color-teal-800: #104f41;
+  --color-teal-900: #123f36;
+  --color-teal-950: #0a2822;
   --color-indigo-50: #eefaf4;
   --color-indigo-100: #d5f5e6;
   --color-indigo-200: #aeebcf;
@@ -43,3 +43,5 @@ button { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+.prose td { white-space: nowrap; }

@@ -13,6 +13,8 @@ import LandingPage from './components/LandingPage';
 import ChatInterface from './components/ChatInterface';
 import UserProfileComponent from './components/UserProfile';
 import AdminDashboard from './components/AdminDashboard';
+import Sidebar from './components/Sidebar';
+import Appointments from './components/Appointments';
 import SiteHeader, { SiteFooter } from './components/SiteHeader';
 
 export default function App() {
@@ -135,10 +137,15 @@ export default function App() {
   return (
     <div className="flex flex-col min-h-screen bg-white text-slate-600 font-sans" id="app-root">
       
-      <SiteHeader user={currentUser} activeTab={activeTab} onTab={navigateToTab} />
+      {activeTab === 'landing'
+        ? <SiteHeader user={currentUser} activeTab={activeTab} onTab={navigateToTab} />
+        : <Sidebar user={currentUser} activeTab={activeTab} onTab={navigateToTab} />}
 
       {/* RENDER ACTIVE TAB VIEW */}
-      <main className="flex-1">
+      <main className={activeTab === 'landing' ? 'flex-1' : 'flex-1 pt-14 lg:pt-0 lg:pl-72'}>
+        {activeTab === 'appointments' && (
+          <Appointments user={currentUser} onBook={() => { navigateToTab('landing'); setTimeout(() => document.getElementById('book')?.scrollIntoView(), 80); }} />
+        )}
         {activeTab === 'landing' && (
           <LandingPage onNavigate={navigateToTab} currentUser={currentUser} />
         )}

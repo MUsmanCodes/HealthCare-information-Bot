@@ -291,7 +291,7 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
   };
 
   return (
-    <div className="relative min-h-[calc(100vh-4rem)] bg-teal-50 text-slate-900 font-sans overflow-x-hidden flex items-center justify-center py-12 px-4" id="user-profile">
+    <div className="relative min-h-dvh bg-teal-50 text-slate-900 font-sans overflow-x-hidden flex items-center justify-center py-12 px-4" id="user-profile">
       <div className="relative z-10 w-full max-w-md">
         {currentUser ? (
           // USER PROFILE LOGGED IN DASHBOARD
@@ -421,14 +421,14 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
                   ? 'Reset Credentials' 
                   : isSignUp 
                     ? 'Create Account' 
-                    : 'System Sign In'}
+                    : 'Sign in'}
               </h2>
               <p className="text-slate-600 text-xs   font-light">
                 {isForgotPassword 
                   ? 'Instruction links will trigger reset emails' 
                   : isSignUp 
                     ? 'Register your profile to access premium tools' 
-                    : 'Access secure clinical charts & transcripts'}
+                    : 'Save your chats and appointments'}
               </p>
             </div>
 

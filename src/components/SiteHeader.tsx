@@ -24,23 +24,24 @@ export default function SiteHeader({ user, activeTab, onTab }: Props) {
     onTab('landing');
     setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }), 80);
   };
-  const item = (on: boolean) => `px-3 py-2 rounded-full text-[15px] text-left transition-colors ${on ? 'text-teal-700 font-semibold bg-teal-50' : 'text-slate-600 hover:text-teal-700'}`;
+  const item = (on: boolean) => `px-2.5 py-2 rounded-full text-[15px] text-left transition-colors ${on ? 'text-teal-700 font-semibold bg-teal-50' : 'text-slate-600 hover:text-teal-700'}`;
   const menu = (
     <>
       <button className={item(activeTab === 'landing')} onClick={() => tab('landing')}>Home</button>
-      <button className={item(activeTab === 'chat')} onClick={() => tab('chat')}>Chat Assistant</button>
+      <button className={item(activeTab === 'chat')} onClick={() => tab('chat')}>Chat</button>
       {links.map(([name, id]) => <button key={id} className={item(false)} onClick={() => section(id)}>{name}</button>)}
-      {user?.role === 'admin' && <button className={item(activeTab === 'admin')} onClick={() => tab('admin')}>Admin</button>}
+      <button className={item(false)} onClick={() => tab('appointments')}>Appointments</button>
+      {user?.role === 'admin' && <button className={item(activeTab === 'admin')} onClick={() => tab('admin')}>Management</button>}
     </>
   );
   return (
     <>
       {activeTab === 'landing' && (
-        <div className="bg-teal-900 text-teal-50 text-sm">
+        <div className="bg-teal-600 text-white text-sm">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center gap-x-6 gap-y-1">
-            <span className="flex items-center gap-2"><Phone className="w-4 h-4 text-amber-300" />(555) 100-2000</span>
-            <span className="hidden sm:flex items-center gap-2"><MapPin className="w-4 h-4 text-amber-300" />123 Health Ave, Downtown Core</span>
-            <span className="flex items-center gap-2 sm:ml-auto"><Clock className="w-4 h-4 text-amber-300" />Downtown branch open 24/7</span>
+            <span className="flex items-center gap-2"><Phone className="w-4 h-4 text-lime-300" />(555) 100-2000</span>
+            <span className="hidden sm:flex items-center gap-2"><MapPin className="w-4 h-4 text-lime-300" />123 Health Ave, Downtown Core</span>
+            <span className="flex items-center gap-2 sm:ml-auto"><Clock className="w-4 h-4 text-lime-300" />Downtown branch open 24/7</span>
           </div>
         </div>
       )}
@@ -82,7 +83,7 @@ export function SiteFooter({ onTab }: { onTab: (tab: ActiveTab) => void }) {
           <button className="hover:text-white" onClick={() => onTab('chat')}>Chat Assistant</button>
           <button className="hover:text-white" onClick={() => onTab('profile')}>My account</button>
         </div>
-        <p>This is a demo project. The hospital, doctors and tokens are not real. In an emergency, call your local emergency number.</p>
+        <p>This is a demo project. The hospital, doctors and tokens are not real. Photos: Unsplash. In an emergency, call your local emergency number.</p>
       </div>
       <p className="border-t border-white/10 py-5 text-center text-sm">© 2026 Healthcare Information Bot</p>
     </footer>

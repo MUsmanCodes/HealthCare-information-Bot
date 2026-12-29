@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { jsPDF } from 'jspdf';
+import { createPortal } from 'react-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { 
@@ -73,6 +74,9 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => setSlot(document.getElementById('sidebar-slot')), []);
+
   // Selection states
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [selectedModel, setSelectedModel] = useState('gemini-2.5-flash');
@@ -106,10 +110,10 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
 
   // Prompt templates
   const promptTemplates = [
-    { title: "Symptom Review", text: "Evaluate mild hypertension symptoms and suggest lifestyle adjustments." },
-    { title: "Translate Prescription", text: "Translate instructions for a Metformin prescription into Spanish." },
-    { title: "Article Summary", text: "Explain the main findings of a clinical paper regarding Vitamin D." },
-    { title: "Health Log Template", text: "Create a 7-day nutritional and blood pressure log template in markdown." }
+    { title: "Find a doctor", text: "Which doctors are available and what are their fees?" },
+    { title: "Appointment", text: "Mujhe appointment book karni hai" },
+    { title: "Headache", text: "I have a headache since morning" },
+    { title: "Medicine", text: "Paracetamol kis liye hoti hai?" }
   ];
 
   // Error alerts
@@ -644,12 +648,8 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
       let foundTarget = false;
       
       snapshot.forEach(async (d) => {
-        if (foundTarget) {
-          await deleteDoc(doc(db, 'messages', d.id));
-        }
-        if (d.id === msg.id) {
-          foundTarget = true;
-        }
+        if (d.id === msg.id) foundTarget = true;
+        if (foundTarget) await deleteDoc(doc(db, 'messages', d.id));
       });
 
       // Regenerate response with updated edit
@@ -842,110 +842,27 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
   );
 
   return (
-    <div className={`flex h-[calc(100vh-4rem)] overflow-hidden font-sans ${darkMode ? 'dark bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-800'}`} id="chat-interface">
+    <div className={`flex h-[calc(100dvh-3.5rem)] lg:h-dvh overflow-hidden font-sans ${darkMode ? 'dark bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-800'}`} id="chat-interface">
       
-      {/* SIDEBAR: CHAT HISTORY */}
-      <aside className={`w-80 shrink-0 border-r flex flex-col justify-between ${
-        darkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
-      } hidden md:flex`}>
-        
-        {/* Search & Actions */}
-        <div className="p-4 space-y-3 border-b border-inherit">
-          <button 
-            onClick={handleCreateNewSession}
-            className="w-full py-2.5 px-4 bg-teal-600 hover:bg-teal-700 active:bg-teal-800 text-white font-bold rounded-lg flex items-center justify-center gap-2 shadow-sm transition-colors text-sm"
-          >
-            <Plus className="w-5 h-5" />
-            <span>New Consultation</span>
-          </button>
-
-          <div className="relative">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-slate-500 dark:text-slate-400" />
-            <input 
-              type="text" 
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search clinical chats..."
-              className={`w-full pl-10 pr-4 py-2 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-teal-500 ${
-                darkMode ? 'bg-slate-800 text-slate-200 border-slate-700' : 'bg-slate-50 text-slate-800 border-slate-200 border'
-              }`}
-            />
+      {/* CHAT HISTORY, shown inside the left menu */}
+      {slot && createPortal(
+        <>
+          <div className="p-3 grid gap-2">
+            <button data-close onClick={handleCreateNewSession} className="h-11 rounded-xl border-2 border-teal-600 text-teal-800 hover:bg-teal-50 font-semibold flex items-center justify-center gap-2"><Plus className="w-5 h-5" />New Consultation</button>
+            <label className="relative"><Search className="absolute left-3 top-2.5 w-5 h-5 text-slate-400" /><input aria-label="Search chats" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search chats" className="w-full h-10 pl-10 pr-3 rounded-xl bg-slate-100 text-slate-900" /></label>
           </div>
-        </div>
-
-        {/* Sessions list */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-1">
-          {filteredSessions.length === 0 ? (
-            <div className="text-center py-8 text-xs text-slate-500 dark:text-slate-400">
-              No clinical sessions found.
-            </div>
-          ) : (
-            filteredSessions.map((s) => {
-              const isActive = activeSessionId === s.id;
-              return (
-                <div 
-                  key={s.id}
-                  onClick={() => setActiveSessionId(s.id)}
-                  className={`group flex items-center justify-between p-3 rounded-lg cursor-pointer transition-colors ${
-                    isActive 
-                      ? 'bg-teal-50 text-teal-800 dark:bg-teal-900 dark:text-teal-100 border border-teal-200 dark:border-teal-700' 
-                      : darkMode 
-                        ? 'hover:bg-slate-800 text-slate-700 dark:text-slate-300' 
-                        : 'hover:bg-slate-50 text-slate-700'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 overflow-hidden">
-                    <MessageSquare className={`w-4.5 h-4.5 shrink-0 ${isActive ? 'text-teal-600' : 'text-slate-500 dark:text-slate-400'}`} />
-                    <span className="text-xs font-semibold truncate leading-none">
-                      {s.title}
-                    </span>
-                  </div>
-
-                  {/* Actions (Pin, Rename, Delete) */}
-                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button 
-                      onClick={(e) => handleTogglePin(s, e)}
-                      title={s.pinned ? 'Unpin' : 'Pin chat'}
-                      className="p-1 hover:text-teal-600 rounded"
-                    >
-                      <Pin className={`w-3.5 h-3.5 ${s.pinned ? 'text-teal-600 fill-teal-600' : 'text-slate-500 dark:text-slate-400'}`} />
-                    </button>
-                    <button 
-                      onClick={(e) => { e.stopPropagation(); handleRenameSession(s); }}
-                      title="Rename"
-                      className="p-1 hover:text-teal-600 rounded text-slate-500 dark:text-slate-400"
-                    >
-                      <Edit2 className="w-3.5 h-3.5" />
-                    </button>
-                    <button 
-                      onClick={(e) => handleDeleteSession(s, e)}
-                      title="Delete"
-                      className="p-1 hover:text-red-500 rounded text-slate-500 dark:text-slate-400"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-
-        {/* User metrics / footer info */}
-        <div className={`p-4 border-t border-inherit text-xs space-y-1.5 ${darkMode ? 'text-slate-500 dark:text-slate-400' : 'text-slate-500'}`}>
-          <div className="flex items-center justify-between">
-            <span>Billing status:</span>
-            <span className={`font-bold ${currentUser?.isPremium ? 'text-teal-600 dark:text-teal-400' : 'text-slate-500 dark:text-slate-400'}`}>
-              {currentUser?.isPremium ? 'Professional' : 'Free Tier'}
-            </span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span>Daily inquiries count:</span>
-            <span className="font-semibold">{currentUser?.apiUsageCount || 0}</span>
-          </div>
-        </div>
-
-      </aside>
+          <ul className="flex-1 min-h-0 overflow-y-auto px-3 pb-3">
+            {filteredSessions.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">Your chats will show here.</li>}
+            {filteredSessions.map((s) => (
+              <li key={s.id} className={`group flex items-center rounded-xl ${activeSessionId === s.id ? 'bg-teal-100 text-teal-900 font-semibold' : 'hover:bg-slate-100'}`}>
+                <button data-close onClick={() => setActiveSessionId(s.id)} className="flex-1 min-w-0 truncate text-left px-3 py-2 text-[15px]">{s.title}</button>
+                <button title="Pin" onClick={(e) => handleTogglePin(s, e)} className={`p-1 ${s.pinned ? 'text-teal-700' : 'text-slate-400'}`}><Pin className="w-4 h-4" /></button>
+                <button title="Rename" onClick={() => handleRenameSession(s)} className="p-1 text-slate-400 hover:text-teal-700"><Edit2 className="w-4 h-4" /></button>
+                <button title="Delete" onClick={(e) => handleDeleteSession(s, e)} className="p-1 mr-1 text-slate-400 hover:text-red-700"><Trash2 className="w-4 h-4" /></button>
+              </li>
+            ))}
+          </ul>
+        </>, slot)}
 
       {/* MAIN PANEL: CHAT WINDOW */}
       <main className="flex-1 min-w-0 flex flex-col justify-between h-full relative">
@@ -960,7 +877,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
               <Star className="w-5.5 h-5.5 fill-teal-700 text-teal-700 animate-pulse" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white font-sans tracking-tight">Healthcare Companion AI</h2>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white font-sans tracking-tight">Aurora, health assistant</h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 font-semibold flex items-center gap-1.5 mt-0.5">
                 <span className="w-2 h-2 rounded-full bg-green-500"></span>
                 <span>Active Model: <strong className="text-teal-600 font-bold">{aiOn ? selectedModel : 'Built-in answers'}</strong></span>
@@ -970,6 +887,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
 
           <div className="flex flex-wrap items-center gap-2">
             {isPages && <ConnectAI onChange={setAiOn} />}
+            {aiOn && <>
             {/* Model selector dropdown */}
             <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-lg px-2 py-1 text-xs border border-slate-200 dark:border-slate-700">
               <Cpu className="w-3.5 h-3.5 text-teal-600 mr-1.5" />
@@ -1004,6 +922,8 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
               <Globe className="w-4 h-4" />
               <span className="hidden sm:inline">CDC Grounding</span>
             </button>
+
+            </>}
 
             {/* Dark/Light mode toggle */}
             <button 
@@ -1087,9 +1007,9 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
               </div>
 
               <div className="space-y-2">
-                <h3 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Welcome to Healthcare Companion AI</h3>
+                <h3 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">Hello, I am Aurora</h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 max-w-lg mx-auto">
-                  Access live hospital patient utilities below, or use the interactive chatbot directly to search medications, dosages, and ask medical informational questions.
+                  Ask about doctors, symptoms or medicines in English or Roman Urdu, or use the tools below.
                 </p>
               </div>
 
@@ -1411,7 +1331,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                     <div className={`flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-semibold ${
                       isAI ? 'justify-start' : 'justify-end'
                     }`}>
-                      <span>{isAI ? 'HealthInfo AI Assistant' : (currentUser?.displayName || 'Patient')}</span>
+                      <span>{isAI ? 'Aurora' : (currentUser?.displayName || 'Patient')}</span>
                       <span>•</span>
                       <span>{new Date(msg.createdAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
                     </div>
@@ -1505,7 +1425,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                 <Star className="w-5 h-5 fill-teal-700 text-teal-700 animate-pulse" />
               </div>
               <div className="space-y-1">
-                <div className="text-xs text-slate-500 dark:text-slate-400 font-semibold">HealthInfo AI is analyzing...</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400 font-semibold">Aurora is typing...</div>
                 <div className={`p-4 rounded-2xl bg-white dark:bg-slate-900 border dark:border-slate-800 flex items-center gap-1.5`}>
                   <div className="w-1.5 h-1.5 bg-teal-600 rounded-full animate-bounce"></div>
                   <div className="w-1.5 h-1.5 bg-teal-600 rounded-full animate-bounce [animation-delay:0.2s]"></div>
@@ -1552,6 +1472,11 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
               </div>
             )}
 
+            <div className="flex gap-2 overflow-x-auto">
+              {['Doctor timings', 'Book appointment', 'Mujhe bukhar hai', 'Branches', 'Medicines'].map((t) => (
+                <button key={t} disabled={isTyping} onClick={() => handleSendMessage(t)} className="shrink-0 px-3.5 h-9 rounded-full border border-teal-300 dark:border-teal-700 text-sm font-semibold text-teal-800 dark:text-teal-200 hover:bg-teal-50 dark:hover:bg-teal-900">{t}</button>
+              ))}
+            </div>
             <div className="flex items-end gap-2.5 relative">
               {/* Voice recognition */}
               <button 
@@ -1605,7 +1530,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
                       handleSendMessage();
                     }
                   }}
-                  placeholder="Ask about symptoms, drug dosages, summaries or translate terms..."
+                  placeholder="Ask in English or Roman Urdu"
                   className={`w-full px-4 py-3 pr-10 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent ${
                     darkMode 
                       ? 'bg-slate-800 text-slate-100 border-slate-700' 
