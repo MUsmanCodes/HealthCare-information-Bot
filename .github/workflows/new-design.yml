@@ -1,0 +1,638 @@
+# One-time update: sign-in screen, new design, 3D medicine pictures, videos and more doctors.
+# It stops if the update is already here, so it never overwrites later work.
+name: New design
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/new-design.yml]
+permissions:
+  contents: write
+jobs:
+  new-design:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Apply and build
+        run: |
+          set -euo pipefail
+          test ! -e src/components/Login.tsx || { echo "Already applied"; exit 1; }
+          mkdir -p tools
+
+          cat > src/components/Media.tsx <<'EOF_FILE'
+          import React, { useEffect, useRef, useState } from 'react';
+          import { ArrowLeft, ArrowRight, Maximize, Pause, Play } from 'lucide-react';
+
+          // Pictures and clips live in public/media, so they play inside this website.
+          export const medicineImage = (name: string) => `media/${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.webp`;
+          export const clip = (name: string) => `media/${name}.mp4`;
+          export const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+          export const Logo = ({ big }: { big?: boolean }) => (
+            <span className={`inline-flex items-center font-display text-cream ${big ? 'flex-col gap-2 text-5xl sm:text-6xl' : 'gap-2 text-2xl sm:text-3xl'}`}>
+              <span className="logo3d"><img src="media/logo.webp" alt="" className={big ? 'w-24 h-24' : 'w-11 h-11 sm:w-14 sm:h-14'} /></span>Healthcare Bot
+            </span>
+          );
+
+          // A silent looping clip. It plays only while it is on screen.
+          export function Clip({ name, label, className = '', active = true, controls }: { name: string; label: string; className?: string; active?: boolean; controls?: boolean }) {
+            const ref = useRef<HTMLVideoElement>(null);
+            const [on, setOn] = useState(() => !calm());
+            const [seen, setSeen] = useState(false);
+            useEffect(() => {
+              const o = new IntersectionObserver(([e]) => setSeen(e.isIntersecting), { threshold: 0.2 });
+              o.observe(ref.current!);
+              return () => o.disconnect();
+            }, []);
+            useEffect(() => { const v = ref.current!; if (on && seen && active) v.play().catch(() => {}); else v.pause(); }, [on, seen, active]);
+            const video = <video ref={ref} src={active || seen ? clip(name) : undefined} poster={`media/${name}.jpg`} aria-label={label} muted loop playsInline preload="none" className={controls ? 'absolute inset-0 w-full h-full object-cover' : className} />;
+            if (!controls) return video;
+            const b = 'w-11 h-11 rounded-full bg-ink/75 text-cream grid place-items-center hover:bg-ink';
+            return <div className={`relative overflow-hidden ${className}`}>{video}<div className="absolute left-3 bottom-3 flex gap-2"><button aria-label={`${on ? 'Pause' : 'Play'} ${label}`} onClick={() => setOn(!on)} className={b}>{on ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}</button><button aria-label={`Full screen ${label}`} onClick={() => ref.current?.requestFullscreen?.()} className={b}><Maximize className="w-5 h-5" /></button></div></div>;
+          }
+
+          export const Arrows = ({ at, of, go }: { at: number; of: number; go: (step: number) => void }) => {
+            const two = (n: number) => String(n).padStart(2, '0');
+            return <div className="flex items-center gap-2 text-cream tabular-nums"><button aria-label="Previous" onClick={() => go(-1)} className="w-11 h-11 grid place-items-center hover:text-gold"><ArrowLeft /></button>{two(at + 1)} / {two(of)}<button aria-label="Next" onClick={() => go(1)} className="w-11 h-11 grid place-items-center hover:text-gold"><ArrowRight /></button></div>;
+          };
+          EOF_FILE
+
+          cat > src/components/Sidebar.tsx <<'EOF_FILE'
+          import React, { useEffect, useState } from 'react';
+          import { Ambulance, CalendarCheck, CalendarPlus, CircleHelp, CirclePlay, FlaskConical, HeartPulse, Home, LayoutDashboard, Mail, MapPin, Menu, MessageCircle, Pill, Star, Stethoscope, Tag, UserRound, X } from 'lucide-react';
+          import { ActiveTab, UserProfile } from '../types';
+          import { Logo } from './Media';
+
+          // Top bar with the logo in the centre, and the left menu. Every item is its own page (#doctors, #pharmacy, ...).
+          const menu: [any, string, ActiveTab][] = [
+            [Home, 'Home', 'landing'], [MessageCircle, 'Chat Assistant', 'chat'], [CalendarPlus, 'Book a Visit', 'book'], [CalendarCheck, 'My Appointments', 'appointments'], [LayoutDashboard, 'Management', 'admin'],
+            [HeartPulse, 'Services', 'services'], [Stethoscope, 'Doctors', 'doctors'], [Pill, 'Pharmacy', 'pharmacy'], [CirclePlay, 'Health Videos', 'videos'], [FlaskConical, 'Lab Tests', 'lab'], [MapPin, 'Branches and Map', 'branches'],
+            [Star, 'Reviews', 'reviews'], [Tag, 'Plans', 'pricing'], [CircleHelp, 'FAQs', 'faq'], [Mail, 'Contact', 'contact'],
+          ];
+          const wide = () => window.matchMedia('(min-width: 1024px)').matches;
+
+          export default function Sidebar({ user, activeTab, children }: { user: UserProfile | null; activeTab: ActiveTab; children: React.ReactNode }) {
+            const [open, setOpen] = useState(wide);
+            useEffect(() => { const m = window.matchMedia('(min-width: 1024px)'); const f = () => setOpen(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
+            const picked = () => { if (!wide()) setOpen(false); };
+            return (
+              <>
+                <header className="fixed inset-x-0 top-0 z-50 h-16 lg:h-20 px-4 lg:px-6 grid grid-cols-[1fr_auto_1fr] items-center bg-ink text-cream border-b border-cream/10">
+                  <button onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="sidebar" aria-label={open ? 'Close menu' : 'Open menu'} className="w-11 h-11 -ml-2 grid place-items-center hover:text-gold">{open ? <X /> : <Menu />}</button>
+                  <a href="#landing" aria-label="Healthcare Bot, home"><Logo /></a>
+                  <a href="#book" className="justify-self-end underline underline-offset-8 decoration-1 hover:text-gold"><span className="hidden sm:inline">Book a visit</span><span className="sm:hidden">Book</span></a>
+                </header>
+                {open && <div className="lg:hidden fixed inset-0 z-40 bg-black/60" onClick={() => setOpen(false)} />}
+                <aside id="sidebar" className={`fixed bottom-0 top-16 lg:top-20 left-0 z-40 w-68 max-w-[86vw] bg-ink text-cream border-r border-cream/10 flex flex-col transition-[translate,visibility] duration-300 ${open ? '' : '-translate-x-full invisible'}`}>
+                  <div className="flex-1 min-h-0 overflow-y-auto py-3">
+                    <div id="sidebar-slot" className="mx-3 mb-3 max-h-60 overflow-y-auto rounded-2xl bg-cream text-slate-700 empty:hidden" onClick={(e) => { if ((e.target as HTMLElement).closest('[data-close]')) picked(); }} />
+                    <nav className="px-3 pb-3">
+                      {menu.filter(([, , t]) => t !== 'admin' || user?.role === 'admin').map(([Icon, name, tab]) => (
+                        <a key={tab} href={'#' + tab} onClick={picked} aria-current={tab === activeTab ? 'page' : undefined} className={`flex items-center gap-3 px-3 py-[0.42rem] rounded-lg text-[15px] ${tab === activeTab ? 'bg-cream text-ink font-semibold' : 'text-cream/85 hover:bg-cream/10 hover:text-cream'}`}><Icon className="w-5 h-5 shrink-0" />{name}</a>
+                      ))}
+                    </nav>
+                  </div>
+                  <a href="tel:1122" className="shrink-0 mx-3 my-2 px-4 py-2 rounded-lg bg-red-700 text-white font-semibold flex items-center gap-3"><Ambulance className="w-5 h-5" />Emergency: call 1122</a>
+                  <a id="nav-profile-btn" href="#profile" onClick={picked} className="shrink-0 border-t border-cream/10 px-4 py-3 flex items-center gap-3 hover:bg-cream/10">
+                    <span className="w-10 h-10 shrink-0 rounded-full bg-cream text-ink grid place-items-center font-bold">{user ? (user.displayName || 'US').slice(0, 2).toUpperCase() : <UserRound className="w-5 h-5" />}</span>
+                    <span className="min-w-0"><b className="block truncate">{user ? user.displayName : 'Sign In'}</b><span className="block text-sm text-cream/70 truncate">{user ? 'Account and sign out' : 'Save chats and bookings'}</span></span>
+                  </a>
+                </aside>
+                <main className={`flex-1 pt-16 lg:pt-20 transition-[padding] duration-300 ${open ? 'lg:pl-68' : ''}`}>{children}</main>
+              </>
+            );
+          }
+          EOF_FILE
+
+          cat > src/components/Login.tsx <<'EOF_FILE'
+          import React, { useState } from 'react';
+          import { doc, setDoc } from 'firebase/firestore';
+          import { db } from '../lib/firebase';
+          import { apiFetch } from '../pages-version/api';
+          import { UserProfile } from '../types';
+          import { Logo } from './Media';
+
+          const field = 'mt-1 w-full h-11 px-4 rounded-lg border border-slate-400 bg-white text-slate-900 text-base';
+          const label = 'block text-sm font-semibold text-slate-700';
+
+          // First screen of the website. Nothing else opens until the visitor signs in.
+          export default function Login({ onAuthChange }: { onAuthChange: (u: UserProfile) => void }) {
+            const [isNew, setIsNew] = useState(false);
+            const [form, setForm] = useState({ displayName: '', email: '', password: '' });
+            const [error, setError] = useState('');
+            const [busy, setBusy] = useState(false);
+            const enter = async (path: 'login' | 'signup', body: object) => {
+              setError('');
+              setBusy(true);
+              const res = await apiFetch('/api/auth/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+              const data = await res.json();
+              setBusy(false);
+              if (!res.ok) return setError(data.error);
+              if (path === 'signup') await setDoc(doc(db, 'users', data.user.uid), data.user);
+              localStorage.setItem('healthcare_auth_token', data.token);
+              onAuthChange(data.user);
+            };
+            const submit = (e: React.FormEvent) => { e.preventDefault(); enter(isNew ? 'signup' : 'login', isNew ? { ...form, uid: 'user_' + crypto.randomUUID() } : form); };
+            const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
+            return (
+              <main id="login" className="relative min-h-dvh grid place-items-center px-4 py-8 bg-ink overflow-hidden">
+                <img src="media/medicines.webp" alt="" className="drift absolute inset-0 w-full h-full object-cover" />
+                <div className="absolute inset-0 bg-radial from-ink/80 to-ink/10" />
+                <div className="relative w-full max-w-md text-center">
+                  <h1><Logo big /></h1>
+                  <p className="mt-2 mb-5 text-cream">Doctors, medicines, lab tests and health answers</p>
+                  <form onSubmit={submit} className="rounded-2xl bg-cream p-6 sm:p-7 grid gap-4 text-left text-slate-700">
+                    <div className="grid grid-cols-2 rounded-lg bg-ink/10 p-1">{['Sign in', 'Sign up'].map((t, i) => <button type="button" key={t} aria-pressed={isNew === !!i} onClick={() => { setIsNew(!!i); setError(''); }} className={`h-10 rounded-md font-semibold ${isNew === !!i ? 'bg-ink text-cream' : 'text-ink'}`}>{t}</button>)}</div>
+                    {isNew && <label className={label}>Full name<input id="login-name" required maxLength={40} autoComplete="name" value={form.displayName} onChange={set('displayName')} className={field} /></label>}
+                    <label className={label}>Email<input id="login-email" type="email" required autoComplete="email" value={form.email} onChange={set('email')} className={field} /></label>
+                    <label className={label}>Password<input id="login-password" type="password" required minLength={6} autoComplete={isNew ? 'new-password' : 'current-password'} value={form.password} onChange={set('password')} className={field} /></label>
+                    {error && <p role="alert" className="text-red-800">{error}</p>}
+                    <button disabled={busy} className="h-12 rounded-lg bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white font-semibold">{busy ? 'Please wait...' : isNew ? 'Create account' : 'Sign in'}</button>
+                    {isNew ? <p className="text-sm">Your account is saved only in this browser. Choose a new password, not your Gmail password.</p>
+                      : <div className="grid grid-cols-2 gap-3">{[['Demo patient', 'patient@demo.pk'], ['Demo admin', 'admin@demo.pk']].map(([t, email]) => <button type="button" key={t} disabled={busy} onClick={() => enter('login', { email, password: 'demo1234' })} className="h-11 rounded-lg border border-ink text-ink font-semibold hover:bg-ink/10">{t}</button>)}</div>}
+                  </form>
+                </div>
+              </main>
+            );
+          }
+          EOF_FILE
+
+          cat > src/components/LandingPage.tsx <<'EOF_FILE'
+          import React, { useEffect, useRef, useState } from 'react';
+          import { MessageCircle, Navigation, Pause, Play } from 'lucide-react';
+          import { branches, doctors, medicines, photos, Review, rs } from '../lib/hospital';
+          import { useList } from '../lib/useList';
+          import { ReviewCard, ServiceCards, bookDoctor, btn } from './Pages';
+          import { Arrows, Clip, Logo, calm, medicineImage } from './Media';
+
+          const h2 = 'font-display text-4xl sm:text-5xl leading-tight text-balance';
+          const more = 'inline-flex min-h-11 items-center underline underline-offset-8 decoration-1 hover:text-gold';
+          const pad = 'px-5 sm:px-10 lg:px-14';
+          const cover = 'absolute inset-0 w-full h-full object-cover';
+          const slides: { clip?: string; img?: string; label: string }[] = [
+            { clip: 'care', label: 'Doctor talking with a patient' }, { img: photos.doctor(1700, 1100), label: 'Smiling doctor in a white coat' }, { clip: 'tablets', label: 'Tablets turning slowly' },
+            { clip: 'pharmacist', label: 'Pharmacist checking a medicine' }, { img: photos.checkup(1700, 1100), label: 'Doctor checking blood pressure' },
+          ];
+
+          function Hero() {
+            const [at, setAt] = useState(0);
+            const [on, setOn] = useState(() => !calm());
+            useEffect(() => { if (!on) return; const t = setTimeout(() => setAt((at + 1) % slides.length), 6000); return () => clearTimeout(t); }, [at, on]);
+            return (
+              <section className="relative h-[calc(100svh-4rem)] lg:h-[calc(100svh-5rem)] min-h-130 overflow-hidden bg-ink">
+                {slides.map((s, i) => <div key={s.label} aria-hidden={i !== at} className={`absolute inset-0 transition-opacity duration-1000 ${i === at ? 'opacity-100' : 'opacity-0'}`}>{s.clip ? <Clip name={s.clip} label={s.label} active={i === at && on} className={cover} /> : <img src={s.img} alt={s.label} className={`${cover} ${i === at ? 'zoom' : ''}`} />}</div>)}
+                <div className="absolute inset-0 bg-linear-to-t from-ink via-ink/45 to-ink/15" />
+                <div className={`absolute inset-x-0 bottom-0 ${pad} pb-10 flex flex-wrap items-end justify-between gap-8`}>
+                  <div className="max-w-2xl"><h1 className="font-display text-5xl sm:text-6xl xl:text-7xl leading-[1.05] text-balance">Good care, close to home</h1>
+                    <div className="mt-7 flex flex-wrap gap-3"><a href="#book" className={`${btn} bg-cream text-ink hover:bg-white`}>Book a visit</a><a id="try-ai-btn" href="#chat" className={`${btn} border border-cream text-cream hover:bg-cream/15`}><MessageCircle className="w-5 h-5" />Chat with Aurora</a></div></div>
+                  <div className="flex items-center gap-1"><button aria-label={on ? 'Pause slides' : 'Play slides'} onClick={() => setOn(!on)} className="w-11 h-11 grid place-items-center">{on ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}</button>{slides.map((s, i) => <button key={s.label} aria-label={`Slide ${i + 1}`} aria-current={i === at} onClick={() => setAt(i)} className="w-6 h-11 grid place-items-center"><span className={`w-0.5 transition-all ${i === at ? 'h-6 bg-gold' : 'h-3.5 bg-cream/60'}`} /></button>)}</div>
+                </div>
+              </section>
+            );
+          }
+
+          // Portraits that move by themselves and turn in 3D while they cross the screen.
+          function DoctorStrip() {
+            const row = useRef<HTMLUListElement>(null);
+            const [at, setAt] = useState(0);
+            const [hold, setHold] = useState(calm);
+            const go = (n: number) => { const i = (n + doctors.length) % doctors.length; const r = row.current!; r.scrollTo({ left: i * (r.children[1] as HTMLElement).offsetLeft - i * (r.children[0] as HTMLElement).offsetLeft, behavior: 'smooth' }); setAt(i); };
+            useEffect(() => { if (hold) return; const t = setInterval(() => { const b = row.current!.getBoundingClientRect(); if (b.top < innerHeight && b.bottom > 0) go(at + 1); }, 3200); return () => clearInterval(t); }, [at, hold]);
+            return (
+              <section className="bg-ink py-20 overflow-hidden" onPointerEnter={() => setHold(true)} onPointerLeave={() => setHold(calm())} onFocus={() => setHold(true)} onBlur={() => setHold(calm())}>
+                <div className={`${pad} flex flex-wrap items-end justify-between gap-4`}><h2 className={h2}>Meet the doctors</h2><Arrows at={at} of={doctors.length} go={(s) => go(at + s)} /></div>
+                <ul ref={row} className={`relative mt-10 flex gap-5 overflow-x-auto snap-x scroll-px-5 sm:scroll-px-10 lg:scroll-px-14 [scrollbar-width:none] ${pad}`}>{doctors.map((d) => (
+                  <li key={d.name} className="snap-start shrink-0 w-64 sm:w-76 perspective-distant"><button onClick={() => bookDoctor(d.name)} className="turn group block w-full text-left"><span className="block overflow-hidden rounded-t-full"><img src={d.photo(620, 800)} alt={d.name} loading="lazy" className="w-full aspect-[3/4] object-cover bg-pine transition-transform duration-700 group-hover:scale-105" /></span><span className="mt-4 block border-t border-cream/40 pt-3"><b className="font-display font-normal text-2xl block">{d.name}</b><span className="block text-cream/80">{d.role}, {d.branch}</span><span className="block mt-1 text-gold">{d.fee}, book now</span></span></button></li>))}</ul>
+                <p className={`${pad} mt-8`}><a href="#doctors" className={more}>All doctors and timings</a></p>
+              </section>
+            );
+          }
+
+          const films = [
+            ['paracetamol', 'Paracetamol', 'For pain and fever. Many cold medicines already contain it, so check the pack before taking two together.', 'pharmacy', 'Order for pickup'],
+            ['pressure', 'Blood pressure', 'High pressure often has no symptoms. A short check at the branch tells you where you stand.', 'book', 'Book a checkup'],
+            ['lab', 'Lab tests', 'Twelve common tests, with the price and how to prepare for each one.', 'lab', 'See the tests'],
+          ];
+          function Films() {
+            const [at, setAt] = useState(0);
+            const [name, title, text, to, action] = films[at];
+            return (
+              <section className="relative h-[86svh] min-h-130 overflow-hidden bg-ink">
+                <Clip key={name} name={name} label={title} controls className="fade absolute! inset-0 [&_div]:left-auto [&_div]:right-5 [&_div]:top-5 [&_div]:bottom-auto" />
+                <div className="absolute inset-0 pointer-events-none bg-linear-to-t from-ink via-ink/40 to-transparent" />
+                <div className={`absolute inset-x-0 bottom-0 ${pad} pb-8 flex flex-wrap items-end justify-between gap-6`}><div key={name} className="fade max-w-xl"><h2 className={h2}>{title}</h2><p className="mt-3 text-lg">{text}</p><p className="mt-3 flex gap-6"><a href={'#' + to} className={more}>{action}</a><a href="#videos" className={more}>All videos</a></p></div><Arrows at={at} of={films.length} go={(s) => setAt((at + s + films.length) % films.length)} /></div>
+              </section>
+            );
+          }
+
+          function BranchMap() {
+            const [i, setI] = useState(0);
+            const b = branches[i];
+            return (
+              <section className="relative bg-ink"><iframe key={b.name} title={`Map of ${b.name}`} src={b.embed} loading="lazy" className="block w-full h-[72svh] min-h-120 border-0" />
+                <div className="lg:absolute lg:left-14 lg:bottom-14 lg:w-96 lg:rounded-2xl bg-ink p-7"><div className="grid grid-cols-2 rounded-lg bg-cream/10 p-1">{branches.map((x, k) => <button key={x.name} aria-pressed={k === i} onClick={() => setI(k)} className={`h-11 rounded-md ${k === i ? 'bg-cream text-ink font-semibold' : ''}`}>{x.name}</button>)}</div><p className="mt-5 text-lg">{b.address}</p><p className="text-cream/80">{b.hours}</p><a href={b.map} target="_blank" rel="noreferrer" className={`${btn} mt-5 bg-cream text-ink hover:bg-white`}><Navigation className="w-5 h-5" />Get directions</a></div>
+              </section>
+            );
+          }
+
+          export default function LandingPage() {
+            const reviews = useList<Review>('reviews').sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 3);
+            return (
+              <div id="landing-page" className="bg-ink text-cream text-base">
+                <Hero />
+                <section className={`${pad} bg-pine py-20 text-center`}><p className="rise mx-auto max-w-4xl font-display text-2xl sm:text-[2rem] leading-snug text-balance">{doctors.length} specialists see patients in Islamabad E-11 and Wah Cantt. Pick a doctor, choose a free time, and get your token before you leave home.</p><a href="#book" className={`${more} mt-7`}>See free times</a></section>
+                <DoctorStrip />
+                <Films />
+                <section className={`${pad} bg-cream text-ink py-20`}>
+                  <h2 className={`${h2} text-center`}>From our pharmacy</h2>
+                  <ul className="mt-12 grid grid-cols-2 xl:grid-cols-4 gap-x-6 gap-y-12">{medicines.filter((_, i) => [0, 1, 3, 10, 11, 12, 13, 15].includes(i)).map((m) => (
+                    <li key={m.name} className="rise"><a href="#pharmacy" className="group block"><span className="block rounded-full bg-white aspect-square perspective-near"><img src={medicineImage(m.name)} alt={m.name} loading="lazy" className="float3d w-full h-full object-contain p-[9%]" /></span><span className="mt-5 block border-t border-ink/50 pt-3"><b className="font-display font-normal text-xl sm:text-2xl block">{m.name}</b>{m.kind}, {rs(m.price)}</span></a></li>))}</ul>
+                  <p className="mt-12 text-center"><a href="#pharmacy" className={`${btn} bg-ink text-cream hover:bg-pine`}>Open the pharmacy</a></p>
+                </section>
+                <section className={`${pad} bg-cream pb-20`}><h2 className={`${h2} text-ink mb-8`}>What you can do here</h2><ServiceCards /></section>
+                <BranchMap />
+                <section className={`${pad} bg-pine py-20`}><div className="mb-8 flex flex-wrap items-end justify-between gap-4"><h2 className={h2}>What patients say</h2><a href="#reviews" className={more}>All reviews</a></div><ul className="grid md:grid-cols-3 gap-5">{reviews.map((r) => <ReviewCard key={r.id} r={r} />)}</ul></section>
+                <footer className={`${pad} py-16 text-center`}><Logo big /><p className="mt-8 flex flex-wrap justify-center gap-x-8">{[['Book a visit', 'book'], ['Branches and map', 'branches'], ['FAQs', 'faq'], ['Contact', 'contact']].map(([t, to]) => <a key={to} href={'#' + to} className={more}>{t}</a>)}</p><p className="mt-8 mx-auto max-w-2xl text-cream/75">Demo project. The hospital, doctors, records and sample reviews are not real. Photos: Unsplash. Videos: Pexels. In an emergency call 1122.</p></footer>
+              </div>
+            );
+          }
+          EOF_FILE
+
+          cat > tools/render3d.py <<'EOF_FILE'
+          # Renders the logo, the medicine pictures and the sign-in background with Blender (pip install bpy).
+          import bpy, math, os, random, sys
+          from mathutils import Vector
+          OUT, ONLY = sys.argv[1], sys.argv[2:]
+          os.makedirs(OUT, exist_ok=True)
+          R = math.radians
+
+          def reset(size, samples=48, clear=True):
+              bpy.ops.wm.read_factory_settings(use_empty=True)
+              s = bpy.context.scene
+              s.render.engine = 'CYCLES'
+              s.cycles.samples, s.cycles.use_denoising = samples, True
+              s.cycles.max_bounces = 6
+              s.render.resolution_x, s.render.resolution_y = size
+              s.render.film_transparent = clear
+              s.render.image_settings.file_format = 'WEBP'
+              s.render.image_settings.color_mode = 'RGBA' if clear else 'RGB'
+              s.render.image_settings.quality = 82
+              s.view_settings.view_transform = 'Standard'
+              s.world = bpy.data.worlds.new('w')
+              s.world.use_nodes = True
+              s.world.node_tree.nodes['Background'].inputs[0].default_value = (.75, .85, .82, 1)
+              s.world.node_tree.nodes['Background'].inputs[1].default_value = .45 if clear else .03
+
+          def mat(c, rough=.35, metal=0, glass=0, glow=0):
+              c = tuple(int(c[i:i + 2], 16) / 255 for i in (0, 2, 4))
+              c = tuple(x / 12.92 if x < .04 else ((x + .055) / 1.055) ** 2.4 for x in c) + (1,)
+              m = bpy.data.materials.new('m'); m.use_nodes = True
+              b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs
+              b['Base Color'].default_value, b['Roughness'].default_value, b['Metallic'].default_value = c, rough, metal
+              b['Transmission Weight'].default_value = glass
+              b['Coat Weight'].default_value = .4 if not metal else 0
+              if glow: b['Emission Color'].default_value, b['Emission Strength'].default_value = c, glow
+              return m
+
+          def done(o, m, parent=None, bevel=0, smooth=True):
+              o.data.materials.append(m)
+              if bevel:
+                  b = o.modifiers.new('b', 'BEVEL'); b.width, b.segments = bevel, 4
+              if smooth and o.type == 'MESH':
+                  for p in o.data.polygons: p.use_smooth = True
+                  if bevel or len(o.data.polygons) < 80:
+                      bpy.context.view_layer.objects.active = o; o.select_set(True)
+                      bpy.ops.object.shade_auto_smooth(angle=R(40)); o.select_set(False)
+              if parent: o.parent = parent
+              return o
+
+          def empty(loc=(0, 0, 0), rot=(0, 0, 0)):
+              o = bpy.data.objects.new('e', None); bpy.context.collection.objects.link(o)
+              o.location, o.rotation_euler = loc, [R(a) for a in rot]
+              return o
+          def box(size, loc, m, parent=None, bevel=.03, rot=(0, 0, 0)):
+              bpy.ops.mesh.primitive_cube_add(size=1, location=loc, rotation=[R(a) for a in rot])
+              o = bpy.context.object; o.scale = size; bpy.ops.object.transform_apply(location=False, rotation=False)
+              return done(o, m, parent, bevel)
+          def cyl(r, h, loc, m, parent=None, bevel=.03, rot=(0, 0, 0), r2=None):
+              bpy.ops.mesh.primitive_cone_add(vertices=64, radius1=r, radius2=r if r2 is None else r2, depth=h, location=loc, rotation=[R(a) for a in rot])
+              return done(bpy.context.object, m, parent, bevel)
+          def ball(r, loc, m, parent=None, scale=(1, 1, 1)):
+              bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=r, location=loc)
+              o = bpy.context.object; o.scale = scale
+              return done(o, m, parent)
+          def text(t, size, loc, m, parent=None, rot=(90, 0, 0), deep=.002, width=0, bold=.012):
+              c = bpy.data.curves.new('t', 'FONT'); c.body, c.size, c.extrude, c.offset = t, size, deep, bold * size
+              c.align_x = c.align_y = 'CENTER'
+              o = bpy.data.objects.new('t', c); bpy.context.collection.objects.link(o)
+              o.location, o.rotation_euler = loc, [R(a) for a in rot]; c.materials.append(m)
+              o.visible_shadow = o.visible_glossy = False
+              bpy.context.view_layer.update()
+              if width and o.dimensions.x > width: c.size *= width / o.dimensions.x
+              if parent: o.parent = parent
+              return o
+          def capsule(loc, rot, a, b, parent=None, r=.16, h=.34):
+              e = empty(loc, rot); e.parent = parent
+              for s, m in ((1, a), (-1, b)):
+                  cyl(r * (1.03 if s > 0 else 1), h, (0, 0, s * h / 2), m, e, 0); ball(r * (1.03 if s > 0 else 1), (0, 0, s * h), m, e)
+              return e
+          def tablet(loc, rot, m, parent=None, r=.2, h=.1):
+              e = empty(loc, rot); e.parent = parent
+              cyl(r, h, (0, 0, 0), m, e, .035); box((r * 1.7, .012, .01), (0, 0, h / 2), m, e, 0)
+              return e
+
+          def light(loc, power, size, color=(1, 1, 1), shine=True):
+              l = bpy.data.lights.new('l', 'AREA'); l.energy, l.size, l.color = power, size, color
+              o = bpy.data.objects.new('l', l); bpy.context.collection.objects.link(o); o.location, o.visible_glossy = loc, shine
+              o.rotation_euler = (-Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
+          def camera(loc, look, lens=94, blur=0):
+              c = bpy.data.cameras.new('c'); c.lens = lens
+              o = bpy.data.objects.new('c', c); bpy.context.collection.objects.link(o); o.location = loc
+              d = Vector(look) - Vector(loc); o.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
+              if blur: c.dof.use_dof, c.dof.focus_distance, c.dof.aperture_fstop = True, d.length, blur
+              bpy.context.scene.camera = o
+          def studio():
+              light((-3, -4, 4), 260, 2.5); light((4, -2, 2.5), 110, 2, (.8, 1, .93)); light((0, 4, 4), 200, 2)
+              camera((0, -7.2, 2.5), (0, 0, .02))
+          def save(name):
+              bpy.context.scene.render.filepath = f'{OUT}/{name}.webp'; bpy.ops.render.render(write_still=True)
+
+          def carton(p, name, sub, c, loc=(0, 0, 0), w=1.9, h=1.05, d=.5):
+              white, col, dark = mat('f7f8f5'), mat(c), mat('17332c')
+              box((w, d, h), loc, white, p, .02)
+              x, y, z = loc; f = y - d / 2 - .003
+              box((w * .998, .01, h * .24), (x, f, z - h * .37), col, p, 0); box((.1, .01, h * .74), (x - w / 2 + .06, f, z + h * .12), col, p, 0)
+              text(name, .25, (x + .05, f - .006, z + .17), dark, p, width=w * .8); text(sub, .12, (x + .05, f - .006, z - .08), col, p, width=w * .8)
+              text('HEALTHCARE PHARMACY', .075, (x, f - .008, z - h * .37), white, p, bold=.02)
+              box((w * .998, d * .998, .01), (x, y, z + h / 2 + .001), col, p, 0)
+          def blister(p, loc, rot, pill, cap=None):
+              e = empty(loc, rot); e.parent = p
+              box((1.35, .62, .03), (0, 0, 0), mat('cfd6d8', .28, .9), e, .02)
+              for i in range(5):
+                  for j in (-1, 1):
+                      at = (-.52 + i * .26, j * .15, .05)
+                      if cap: capsule(at, (90, 0, 0), pill, cap, e, .055, .1)
+                      else: ball(.1, at, pill, e, (1, 1, .55))
+          def tablets(name, sub, c, pill, cap=None):
+              def go(p):
+                  carton(p, name, sub, c, (0, .15, .22)); blister(p, (.35, -.62, -.24), (14, 0, -12), mat(pill), cap and mat(cap))
+                  for x, y in ((-.62, -.62), (-.36, -.86)):
+                      capsule((x, y, -.22), (90, 0, 40 + 60 * x), mat(pill), mat(cap), p, .085, .15) if cap else tablet((x, y, -.23), (0, 0, 30), mat(pill), p, .13, .08)
+              return go
+          def inhaler(p):
+              blue, white, grey = mat('2f7fc4'), mat('eef3f5'), mat('c9d2d6', .25, .9)
+              e = empty((-.35, -.1, .05), (0, 0, -28)); e.parent = p
+              box((.5, .5, 1.05), (0, 0, .05), blue, e, .12); cyl(.19, .7, (0, 0, .75), grey, e, .05)
+              box((.62, .42, .36), (.42, 0, -.34), blue, e, .1); box((.12, .36, .3), (.76, 0, -.34), white, e, .06)
+              text('ALBUTEROL', .1, (0, -.256, .2), white, e, width=.42)
+              carton(p, 'Albuterol', 'Inhaler 100 mcg', '2f7fc4', (.45, .75, .22), 1.3, 1.15, .4)
+          def sachets(p):
+              for i, (x, r) in enumerate(((-.5, 10), (.5, -9), (0, 0))):
+                  e = empty((x, .3 - i * .22, .1), (-12, r, 0)); e.parent = p
+                  box((.95, .1, 1.35), (0, 0, 0), mat('f3f6f2'), e, .045); box((.955, .104, .4), (0, 0, -.42), mat('f08a24'), e, .04)
+                  for z in (.63, -.63): box((.97, .03, .09), (0, 0, z), mat('dfe6e2'), e, .01)
+                  text('ORS', .38, (0, -.06, .25), mat('f08a24'), e); text('Oral rehydration salts', .1, (0, -.06, -.03), mat('17332c'), e, width=.8)
+                  text('ORANGE', .11, (0, -.06, -.42), mat('ffffff'), e)
+          def syrup(p):
+              e = empty(rot=(0, 0, -16)); e.parent = p; p = e
+              b = mat('6b2f10', .08, 0, .35)
+              cyl(.5, 1.05, (-.2, 0, -.05), b, p, .08); cyl(.46, .25, (-.2, 0, .55), b, p, .04, r2=.2); cyl(.22, .3, (-.2, 0, .78), mat('f5f5f2'), p, .03)
+              cyl(.507, .66, (-.2, 0, -.08), mat('f7f8f5'), p, 0); cyl(.51, .14, (-.2, 0, -.34), mat('2aa36b'), p, 0)
+              text('Antacid', .22, (-.2, -.53, .06), mat('17332c'), p, width=.72); text('Syrup 120 ml', .1, (-.2, -.53, -.12), mat('2aa36b'), p)
+              cyl(.2, .22, (.62, -.45, -.46), mat('e8f3ef', .1, 0, .5), p, .02, r2=.25); cyl(.19, .1, (.62, -.45, -.46), mat('f3b6c6'), p, 0, r2=.21)
+          def thermometer(p):
+              e = empty((0, 0, .12), (0, -24, -8)); e.parent = p
+              box((1.7, .22, .42), (0, 0, 0), mat('f4f7f6'), e, .1); box((.5, .2, .2), (-1.05, 0, 0), mat('22997a'), e, .08)
+              cyl(.05, .35, (-1.42, 0, 0), mat('d5dadd', .15, 1), e, .04, (0, 90, 0)); box((.62, .02, .26), (.1, -.11, 0), mat('b9d3c4', .15), e, .02)
+              text('36.8', .22, (.1, -.125, 0), mat('17332c'), e); cyl(.09, .04, (.62, -.11, 0), mat('22997a'), e, .01, (90, 0, 0))
+          def masks(p):
+              carton(p, 'Face masks', '3 ply, 50 pieces', '3b9fc9', (0, .25, .1), 1.9, .95, .8)
+              e = empty((.25, -.62, -.2), (-62, 0, 10)); e.parent = p
+              for i in range(3): box((1.15, .03, .6 - i * .16), (0, -.02 * i, 0), mat('8fd0e6', .7), e, .012)
+              for s in (-1, 1):
+                  bpy.ops.mesh.primitive_torus_add(major_radius=.21, minor_radius=.012, location=(s * .58, 0, 0), rotation=(R(90), 0, 0)); done(bpy.context.object, mat('ffffff'), e)
+          def kit(p):
+              red, white = mat('c9302c'), mat('fafafa')
+              box((1.9, .75, 1.2), (0, 0, 0), red, p, .13); box((1.92, .77, .035), (0, 0, .2), mat('8f1f1c'), p, .01)
+              for sz in ((.62, .02, .2), (.2, .022, .62)): box(sz, (0, -.385, -.08), white, p, .005)
+              text('FIRST AID', .13, (0, -.39, .4), white, p)
+              for x in (-.3, .3): box((.09, .1, .24), (x, 0, .68), mat('303638'), p, .03)
+              box((.7, .11, .1), (0, 0, .82), mat('303638'), p, .04)
+              for x in (-.65, .65): box((.18, .04, .2), (x, -.38, .2), mat('d5dadd', .2, 1), p, .02)
+
+          def heart(m, size, deep, loc=(0, 0, 0)):
+              c = bpy.data.curves.new('h', 'CURVE'); c.dimensions, c.fill_mode = '2D', 'BOTH'
+              s = c.splines.new('POLY'); s.points.add(119); s.use_cyclic_u = True
+              ts = [i / 120 * 2 * math.pi for i in range(120)]
+              q = [(math.sin(t) ** 3, (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)) / 16) for t in ts]
+              for _ in range(26): q = [tuple((q[i - 1][k] + 2 * q[i][k] + q[(i + 1) % 120][k]) / 4 for k in (0, 1)) for i in range(120)]
+              for a, (x, y) in zip(s.points, q): a.co = (size * x, size * y, 0, 1)
+              c.extrude, c.bevel_depth, c.bevel_resolution = deep, .09, 6
+              o = bpy.data.objects.new('h', c); bpy.context.collection.objects.link(o)
+              o.location, o.rotation_euler = loc, (R(90), 0, 0); c.materials.append(m)
+              return o
+          def logo():
+              p = empty(rot=(0, 0, 24)); green, cream = mat('1fa883', .18), mat('fbf4e2', .25)
+              heart(green, 1.02, .2, (0, 0, .08)).parent = p
+              c = bpy.data.curves.new('l', 'CURVE'); c.dimensions = '3D'; c.bevel_depth, c.bevel_resolution = .075, 6
+              pts = ((-.8, 0), (-.36, 0), (-.18, .36), (.06, -.42), (.26, .16), (.36, 0), (.8, 0)); s = c.splines.new('POLY'); s.points.add(len(pts) - 1)
+              for a, (x, z) in zip(s.points, pts): a.co = (x, -.33, z + .1, 1)
+              c.use_fill_caps = True
+              o = bpy.data.objects.new('l', c); bpy.context.collection.objects.link(o); c.materials.append(cream); o.parent = p
+              capsule((.98, -.1, -.62), (0, 38, 0), mat('f2b441', .15), cream, p, .2, .3)
+
+          def scene():
+              random.seed(11)
+              box((40, 40, .1), (0, 0, -.05), mat('0b2c25', .32), None, 0)
+              pal = [mat(c, .22) for c in ('fbf4e2', '1fa883', 'f2b441', 'e2674a', 'f7f8f5', '7cc9b4')]
+              spots = []
+              for _ in range(4000):
+                  a, d = random.uniform(0, 2 * math.pi), random.uniform(0, 1)
+                  x, y = random.uniform(-6.5, 6.5), random.uniform(-3, 5.5)
+                  if (abs(x) < 2.1 and y < 2.2) and random.random() < .93: continue
+                  if any((x - u) ** 2 + (y - v) ** 2 < .62 ** 2 for u, v in spots): continue
+                  spots.append((x, y))
+                  if len(spots) == 95: break
+              for x, y in spots:
+                  if abs(x + 3.5) < 1.4 and abs(y - .9) < 1 or abs(x - 3.7) < 1.3 and abs(y - 1) < 1.1: continue
+                  z = random.uniform(0, 360)
+                  if random.random() < .5: capsule((x, y, .17), (90, 0, z), random.choice(pal), pal[0], None, .165, .27)
+                  else: tablet((x, y, .07), (0, 0, z), random.choice(pal), None, random.uniform(.2, .27), .13)
+              p = empty((-3.5, .9, .62), (0, 0, 14)); p.scale = (1.15,) * 3; tablets('Paracetamol', '500 mg, 20 tablets', '1fa883', 'fbf4e2')(p)
+              p = empty((3.7, 1, .66), (0, 0, -14)); p.scale = (1.15,) * 3; syrup(p)
+              light((-5, -2, 6), 700, 2.5, (1, .93, .8)); light((6, 5, 5), 500, 3, (.55, 1, .85), False); light((0, 6, 7), 260, 4, (1, 1, 1), False)
+              camera((0, -8.2, 6.6), (0, 1.1, .2), 40, 1.6)
+
+          T = tablets
+          items = {
+              'paracetamol-500mg': T('Paracetamol', '500 mg, 20 tablets', '22997a', 'fbfaf4'), 'ibuprofen-400mg': T('Ibuprofen', '400 mg, 20 tablets', 'd9534f', 'e9807a'),
+              'aspirin-81mg': T('Aspirin', '81 mg, 30 tablets', 'd98a1f', 'f6e3b8'), 'amoxicillin-500mg': T('Amoxicillin', '500 mg, 20 capsules', 'b5332f', 'c9302c', 'f3c94b'),
+              'azithromycin-250mg': T('Azithromycin', '250 mg, 6 capsules', '6b4fb0', '7b5fc4', 'f4f1fb'), 'atorvastatin-20mg': T('Atorvastatin', '20 mg, 30 tablets', '2b62b5', 'f4f7fb'),
+              'lisinopril-10mg': T('Lisinopril', '10 mg, 28 tablets', 'c2447a', 'f0a9c4'), 'metformin-500mg': T('Metformin', '500 mg, 50 tablets', '0f7f8c', 'ffffff'),
+              'cetirizine-10mg': T('Cetirizine', '10 mg, 10 tablets', '7a9a1e', 'eef3cf'), 'loratadine-10mg': T('Loratadine', '10 mg, 10 tablets', '3a8fd0', 'cfe6f7'),
+              'albuterol-inhaler': inhaler, 'ors-sachet': sachets, 'antacid-syrup': syrup, 'digital-thermometer': thermometer, 'face-masks-50': masks, 'first-aid-kit': kit,
+          }
+          for name, go in items.items():
+              if ONLY and name not in ONLY: continue
+              reset((560, 560)); go(empty(rot=(0, 0, 18))); studio(); save(name)
+          if not ONLY or 'logo' in ONLY:
+              reset((400, 400), 96); logo(); studio(); save('logo')
+          if not ONLY or 'medicines' in ONLY:
+              reset((1600, 1000), 56, False); scene(); save('medicines')
+          EOF_FILE
+
+          cat > /tmp/edit.py <<'EOF_FILE'
+          import json
+
+          def edit(p, *pairs):
+              s = open(p, encoding="utf-8").read()
+              for a, b in pairs:
+                  assert a in s, (p, a)
+                  s = s.replace(a, b)
+              open(p, "w", encoding="utf-8").write(s)
+
+          edit("src/types.ts", ("'pharmacy', 'lab',", "'pharmacy', 'videos', 'lab',"))
+
+          # Sign in comes first, then the website with the top bar and left menu
+          edit("src/App.tsx",
+               ("import Sidebar from './components/Sidebar';", "import Sidebar from './components/Sidebar';\nimport Login from './components/Login';"),
+               ('  return (\n    <div className="flex flex-col', '  if (isPages && !currentUser) return <Login onAuthChange={handleAuthChange} />;\n\n  return (\n    <div className="flex flex-col'),
+               ('<Sidebar user={currentUser} activeTab={activeTab} />\n      <main className="flex-1 pt-14 lg:pt-0 lg:pl-72">', '<Sidebar user={currentUser} activeTab={activeTab}>'),
+               ("      </main>\n", "      </Sidebar>\n"),
+               ("        {activeTab === 'lab' &&", "        {activeTab === 'videos' && <P.Videos />}\n        {activeTab === 'lab' &&"))
+          edit("src/components/ChatInterface.tsx", ("h-[calc(100dvh-3.5rem)] lg:h-dvh", "h-[calc(100dvh-4rem)] lg:h-[calc(100dvh-5rem)]"))
+
+          edit("src/index.css",
+               ('@import "@fontsource-variable/figtree";', '@import "@fontsource-variable/figtree";\n@import "@fontsource/marcellus";'),
+               ("  --text-xs: 0.8125rem;", '  --font-display: "Marcellus", "Optima", serif;\n  --color-ink: #08201b;\n  --color-pine: #0f332b;\n  --color-cream: #efe9dc;\n  --color-gold: #f2b441;\n  --text-xs: 0.8125rem;'),
+               ("/* Chat answers */", """/* Movement. The 3D turns follow the scroll in browsers that support it. */
+          .logo3d { display: inline-block; perspective: 500px; }
+          .logo3d img { animation: sway 7s ease-in-out infinite; filter: drop-shadow(0 6px 8px #0007); }
+          .float3d { animation: sway 8s ease-in-out infinite; filter: drop-shadow(0 16px 12px #08201b44); }
+          .group:hover .float3d { animation-duration: 2.5s; }
+          .zoom { animation: zoom 9s ease-out both; }
+          .drift { animation: zoom 24s ease-in-out infinite alternate; }
+          .fade { animation: fade .8s ease-out both; }
+          @keyframes sway { 0%, 100% { transform: rotateY(-22deg) translateY(0); } 50% { transform: rotateY(22deg) translateY(-3%); } }
+          @keyframes zoom { from { transform: scale(1); } to { transform: scale(1.09); } }
+          @keyframes fade { from { opacity: 0; } }
+          @supports (animation-timeline: view()) {
+            .rise { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 70%; }
+            .turn { animation: turn linear both; animation-timeline: view(inline); }
+          }
+          @keyframes rise { from { opacity: .15; transform: translateY(60px); } }
+          @keyframes turn { 0% { transform: rotateY(-38deg) scale(.86); } 30%, 70% { transform: none; } 100% { transform: rotateY(38deg) scale(.86); } }
+
+          /* Chat answers */"""))
+
+          edit("src/lib/hospital.ts",
+               ("  doc('Dr. Hina Raza', 'Dentist', 'Dental care', 'BDS, FCPS Dentistry', 8, 'Wah Cantt', [1, 3, 5, 6], 14, 19, 1800, 'Tooth pain, filling, cleaning and braces advice.', '1559839734-2b71ea197ec2'),\n",
+                """  doc('Dr. Hina Raza', 'Dentist', 'Dental care', 'BDS, FCPS Dentistry', 8, 'Wah Cantt', [1, 3, 5, 6], 14, 19, 1800, 'Tooth pain, filling, cleaning and braces advice.', '1559839734-2b71ea197ec2'),
+            doc('Dr. Hamza Sheikh', 'Orthopedic Surgeon', 'Bones and joints', 'MBBS, FCPS Orthopedics', 11, 'Islamabad E-11', [1, 3, 4, 6], 15, 20, 2800, 'Back, knee and shoulder pain, fractures and sports injuries.', '1712215544003-af10130f8eb3'),
+            doc('Dr. Mahnoor Javed', 'Dermatologist', 'Skin and hair', 'MBBS, FCPS Dermatology', 7, 'Islamabad E-11', [2, 3, 5], 12, 18, 2500, 'Acne, rash, itching, hair fall and skin allergy.', '1757125736482-328a3cdd9743'),
+            doc('Dr. Faisal Mehmood', 'ENT Specialist', 'Ear, nose and throat', 'MBBS, FCPS ENT', 13, 'Wah Cantt', [1, 2, 4, 6], 10, 15, 2200, 'Ear pain, blocked nose, sinus, tonsils and hearing problems.', '1637059824899-a441006a6875'),
+            doc('Dr. Sadia Akram', 'Eye Specialist', 'Eye care', 'MBBS, FCPS Ophthalmology', 10, 'Islamabad E-11', [1, 4, 5], 9, 14, 2300, 'Eye test, glasses, redness, cataract and diabetic eye checks.', '1623854767648-e7bb8009f0db'),
+            doc('Dr. Kamran Yousaf', 'Gastroenterologist', 'Stomach and liver', 'MBBS, FCPS Gastroenterology', 12, 'Wah Cantt', [2, 3, 5], 14, 19, 2800, 'Acidity, stomach pain, liver problems and hepatitis.', '1622253692010-333f2da6031d'),
+            doc('Dr. Rabia Siddiqui', 'Psychiatrist', 'Mental health', 'MBBS, FCPS Psychiatry', 9, 'Islamabad E-11', [2, 4, 6], 13, 18, 2600, 'Stress, anxiety, low mood and sleep problems.', '1713865467253-ce0ac8477d34'),
+          """))
+          edit("gmail-script/Code.gs", ("'Dr. Hina Raza']", "'Dr. Hina Raza', 'Dr. Hamza Sheikh', 'Dr. Mahnoor Javed', 'Dr. Faisal Mehmood', 'Dr. Sadia Akram', 'Dr. Kamran Yousaf', 'Dr. Rabia Siddiqui']"))
+          edit("src/pages-version/seed.ts", ("(i + k * 3) % 6", "(i + k * 5) % doctors.length"),
+               ("['Iqra J.', 3, 4, 'Good doctor. Reached the Wah branch easily with the map.']", "['Iqra J.', 3, 4, 'Good doctor. Reached the Wah branch easily with the map.'], ['Omar F.', 6, 5, 'Ghutne ka dard kaafi kam ho gaya. Exercise bhi samjhayi.'], ['Hira S.', 7, 4, 'Clear skin advice and no extra medicines.'], ['Bilal K.', 8, 5, 'Sinus ka masla araam se samjhaya.'], ['Nida A.', 9, 5, 'Quick eye test and new glasses the same week.'], ['Tariq M.', 10, 4, 'Acidity is much better with the diet plan.'], ['Sara H.', 11, 5, 'Listened with patience. I sleep better now.']"))
+
+          # Built-in assistant: send people to the new specialists
+          A = "src/pages-version/answers.ts"
+          edit(A,
+               ("[/back pain|joint|knee|kamar|ghutn|jor(on)? ka dard|कमर|کمر/, 3,", "[/back pain|joint|knee|fracture|haddi|kamar|ghutn|jor(on)? ka dard|कमर|کمر/, 6,"),
+               ("[/allerg|itch|rash|kharish|daane|एलर्जी|الرجی/, 3,", "[/allerg|itch|rash|acne|pimple|\\bskin|jild|kharish|daane|एलर्जी|الرجی/, 7,"),
+               ("|\\bpet\\b|ulti|dast|qabz|constipation|पेट|پیٹ/, 3,", "|\\bpet\\b|ulti|dast|qabz|constipation|पेट|پیٹ/, 10,"),
+               ("|tension|तनाव|پریشان/, 3,", "|tension|तनाव|پریشان/, 11,"), ("[/sleep|insomnia|neend|नींद|نیند/, 3,", "[/sleep|insomnia|neend|नींद|نیند/, 11,"),
+               ("  [/tooth|teeth|", """  [/\\beyes?\\b|vision|aankh|ankh|nazar|glasses|आंख|آنکھ/, 9,
+              '### Eye problems\\n- Do not rub the eye, and rinse it with clean water if something got in.\\n- Rest your eyes from screens every 20 minutes.\\n- **Get urgent help** for sudden loss of vision, a chemical splash, an injury or severe eye pain.',
+              '### Aankh ki takleef\\n- Aankh ko na ragrein, kuch gir jaye to saaf pani se dhoyein.\\n- Har 20 minute baad screen se nazar hatayein.\\n- **Foran madad lein** agar nazar achanak kam ho, chemical gire, chot lage ya shadeed dard ho.'],
+            [/\\bears?\\b|sinus|tonsil|hearing|\\bkaan\\b|naak|कान|کان /, 8,
+              '### Ear, nose and sinus\\n- Do not put cotton buds or oil in the ear.\\n- Steam and saline drops can ease a blocked nose.\\n- **See a doctor** for ear discharge, hearing loss, high fever, or pain beyond 2 days.',
+              '### Kaan, naak aur sinus\\n- Kaan mein cotton bud ya tel na daalein.\\n- Bhaap aur saline drops band naak mein madad karte hain.\\n- **Doctor ko dikhayein** agar kaan se paani aaye, kam sunai de, tez bukhar ho ya dard 2 din se zyada rahe.'],
+            [/tooth|teeth|"""),
+               ("[/hina|dentist|dental|daant/, 5],", "[/hina|dentist|dental|daant/, 5],\n  [/hamza|ortho|bone|haddi|joint/, 6], [/mahnoor|derma|skin|jild/, 7], [/faisal|\\bent\\b|\\bear\\b|kaan/, 8], [/sadia|\\beye|aankh|ankh/, 9], [/kamran|gastro|stomach|liver|\\bpet\\b/, 10], [/rabia|psych|mental/, 11],"))
+
+          # Inner pages: dark title band, cream background, medicine pictures and clips
+          P = "src/components/Pages.tsx"
+          edit(P,
+               ("import { ArrowRight, Baby, Brain,", "import { ArrowRight, Baby, Bone, Brain,"), ("Clock, FlaskConical, HeartPulse,", "Clock, Ear, Eye, FlaskConical, HeartHandshake, HeartPulse,"), ("Search, Smile, Star,", "Salad, Search, Smile, Sparkles, Star,"),
+               ("import { ActiveTab, UserProfile } from '../types';", "import { ActiveTab, UserProfile } from '../types';\nimport { Clip, medicineImage } from './Media';"),
+               ("[HeartPulse, Baby, Brain, Stethoscope, UserRound, Smile];", "[HeartPulse, Baby, Brain, Stethoscope, UserRound, Smile, Bone, Sparkles, Ear, Eye, Salad, HeartHandshake];"),
+               ("({ id, title, text, children }: { id: string; title: string; text?: string; children: React.ReactNode }) => (", "({ id, title, text, film, children }: { id: string; title: string; text?: string; film?: string; children: React.ReactNode }) => ("),
+               ('''<div id={`page-${id}`} className="min-h-dvh bg-teal-50 text-base text-slate-600"><div className="max-w-6xl mx-auto px-4 sm:px-8 py-8 sm:py-10"><h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900">{title}</h1>{text && <p className="mt-2 max-w-2xl">{text}</p>}<div className="mt-7">{children}</div></div></div>''',
+                '''<div id={`page-${id}`} className="min-h-[calc(100dvh-4rem)] bg-cream text-base text-slate-600"><div className={`relative overflow-hidden bg-pine text-cream text-center px-4 ${film ? 'py-20 sm:py-24' : 'py-10 sm:py-12'}`}>{film && <><Clip name={film} label={title} className="absolute inset-0 w-full h-full object-cover" /><span className="absolute inset-0 bg-ink/60" /></>}<h1 className="relative font-display text-4xl sm:text-5xl">{title}</h1>{text && <p className="relative mt-3 mx-auto max-w-2xl text-balance">{text}</p>}</div><div className="max-w-6xl mx-auto px-4 sm:px-8 py-8 sm:py-10">{children}</div></div>'''),
+               ('text="Search by name, problem, specialty or branch."', 'text="Search by name, problem, specialty or branch." film="care"'),
+               ('id="pharmacy" title="Pharmacy"', 'id="pharmacy" film="tablets" title="Pharmacy"'), ('id="lab" title="Lab tests"', 'id="lab" film="scan" title="Lab tests"'),
+               ("'Six specialists with timings and fees.'", "`${doctors.length} specialists with timings and fees.`"),
+               ("const card = 'bg-white rounded-2xl", "const card = 'bg-white text-slate-600 rounded-2xl"), ("p-5 rounded-2xl bg-white border-2 border-teal-100", "p-5 rounded-2xl bg-white text-slate-600 border-2 border-teal-100"),
+               ("lg:sticky lg:top-6", "lg:sticky lg:top-26"),
+               ("<li key={m.name} className={`${card} p-4 flex items-center justify-between gap-3`}><span>", '<li key={m.name} className={`${card} p-4 flex flex-wrap items-center justify-between gap-3`}><span className="group block w-full rounded-xl bg-cream perspective-near"><img src={medicineImage(m.name)} alt={m.name} loading="lazy" className="float3d mx-auto h-48 object-contain p-3" /></span><span>'),
+               ("The photos show models from Unsplash, not these doctors.", "The photos show models from Unsplash, not these doctors. Medicine pictures are 3D drawings, and the videos are from Pexels."),
+               ("export const Plans = ", """const films: [string, string, string, ActiveTab, string][] = [
+            ['paracetamol', 'Paracetamol', 'For pain and fever. Follow the pack, and do not take two medicines that both contain it.', 'pharmacy', 'Order'],
+            ['tablets', 'Taking tablets safely', 'Take tablets with water and at the same time each day. Keep them away from children.', 'pharmacy', 'Pharmacy'],
+            ['pressure', 'Blood pressure check', 'Sit quietly for 5 minutes first, keep your feet flat and your arm at heart level.', 'book', 'Book a checkup'],
+            ['doctor', 'Heart and lung check', 'The doctor listens for the heartbeat and breathing sounds. It is quick and painless.', 'doctors', 'Find a doctor'],
+            ['scan', 'Reading an X-ray', 'Tell the staff before an X-ray if you may be pregnant.', 'lab', 'Lab tests'],
+            ['lab', 'Blood under the microscope', 'A blood count looks at red cells, white cells and platelets.', 'lab', 'Lab tests'],
+            ['care', 'Visiting a patient', 'Wash your hands before and after, and keep the visit short.', 'branches', 'Branches'],
+            ['consult', 'Talking to a doctor online', 'Write down your symptoms, medicines and questions before you start.', 'chat', 'Ask Aurora'],
+            ['pharmacist', 'At the pharmacy', 'Show your prescription, and ask how and when to take each medicine.', 'pharmacy', 'Pharmacy'],
+          ];
+          export const Videos = () => (
+            <Page id="videos" title="Health videos" text="Short silent clips that play here. General information only, not advice for your own case.">
+              <ul className="grid sm:grid-cols-2 xl:grid-cols-3 gap-5">{films.map(([name, title, text, to, action]) => <li key={name} className={`${card} overflow-hidden flex flex-col`}><Clip name={name} label={title} controls className="aspect-[4/3] bg-pine" /><div className="p-5 grow flex flex-col"><h2 className="font-display text-2xl text-slate-900">{title}</h2><p className="mt-2 mb-3">{text}</p><a href={'#' + to} className="mt-auto font-semibold text-teal-700 underline">{action}</a></div></li>)}</ul>
+            </Page>
+          );
+
+          export const Plans = """))
+          for f in ("AdminDashboard", "UserProfile"): edit(f"src/components/{f}.tsx", ("min-h-dvh bg-teal-50", "min-h-dvh bg-cream"))
+          edit("package.json", ('    "@google/genai"', '    "@fontsource/marcellus": "^5.2.0",\n    "@google/genai"'))
+          edit("index.html", ("    <title>", '    <link rel="icon" href="media/logo.webp" />\n    <meta name="theme-color" content="#08201b" />\n    <title>'))
+          edit("README.md", ("## Demo sign in", "## Pictures and videos\n\nThe logo, medicine pictures and sign-in background are drawn by `tools/render3d.py` (`pip install bpy`, then `python tools/render3d.py public/media`). Videos: Pexels. Photos: Unsplash.\n\n## Demo sign in"))
+          EOF_FILE
+
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libxxf86vm1 libxi6 libxfixes3 libxrender1 libgl1 libegl1 libsm6 libxkbcommon0 > /dev/null
+          # Free clips from Pexels, cut to 10 seconds, without sound, small enough for the web
+          mkdir -p public/media /tmp/clips
+          while read -r name path; do
+            curl -fsSL --retry 3 -A "Mozilla/5.0" -o /tmp/clips/$name.mp4 "https://videos.pexels.com/video-files/$path.mp4"
+            ffmpeg -v error -nostdin -y -i /tmp/clips/$name.mp4 -t 10 -an -vf "scale='if(gt(iw,ih),1280,720)':-2,fps=25" -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p -movflags +faststart public/media/$name.mp4
+            ffmpeg -v error -nostdin -y -ss 1 -i public/media/$name.mp4 -frames:v 1 -q:v 4 public/media/$name.jpg
+          done <<'EOF_LIST'
+          care 6130116/6130116-hd_1920_1080_30fps
+          tablets 7033920/7033920-uhd_2560_1440_25fps
+          pharmacist 8657606/8657606-uhd_2732_1440_25fps
+          scan 7579841/7579841-uhd_2732_1440_25fps
+          paracetamol 34380553/14564971_2560_1440_25fps
+          pressure 6998172/6998172-hd_1080_1920_25fps
+          lab 5722113/5722113-uhd_1440_2732_25fps
+          doctor 5867916/5867916-uhd_1440_2732_25fps
+          consult 8375624/8375624-uhd_1440_2732_25fps
+          EOF_LIST
+          pip install -q bpy
+          python tools/render3d.py public/media > /tmp/render.log 2>&1 || { tail -20 /tmp/render.log; exit 1; }
+          test "$(ls public/media/*.webp | wc -l)" = 18
+          ls -la public/media
+
+          python /tmp/edit.py
+          npm install --no-audit --no-fund
+          npx tsc --noEmit
+          rm -rf docs
+          npm run build:pages
+          touch docs/.nojekyll
+
+          git config user.name "$GITHUB_ACTOR"
+          git config user.email "$GITHUB_ACTOR@users.noreply.github.com"
+          git add -A
+          git commit -m "Add sign-in screen, new design, 3D medicine pictures, videos and six more doctors"
+          git push
