@@ -1,0 +1,33 @@
+# One-time fix: doctor names and roles no longer break in the middle of a word.
+name: Small fixes
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/small-fixes.yml]
+permissions:
+  contents: write
+jobs:
+  small-fixes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fix and build
+        run: |
+          set -euo pipefail
+          grep -q 'overflow-wrap:anywhere' src/components/Book.tsx || { echo "Already applied"; exit 1; }
+          sed -i 's/ \[overflow-wrap:anywhere\]//; s/grid-cols-3 sm:grid-cols-4 xl:grid-cols-6 gap-3/grid-cols-2 sm:grid-cols-3 md:grid-cols-4 2xl:grid-cols-6 gap-3/' src/components/Book.tsx
+          sed -i 's/ \[overflow-wrap:anywhere\]//; s/mt-3 grid grid-cols-2 sm:grid-cols-3 gap-3/mt-3 grid sm:grid-cols-2 gap-3/' src/components/Pages.tsx
+          sed -i 's/slice(0, 4).map((d) => <li/slice(0, 3).map((d) => <li/' src/components/Appointments.tsx
+          npm install --no-audit --no-fund
+          npx tsc --noEmit
+          rm -rf docs
+          npm run build:pages
+          touch docs/.nojekyll
+          git config user.name "$GITHUB_ACTOR"
+          git config user.email "$GITHUB_ACTOR@users.noreply.github.com"
+          git add -A
+          git commit -m "Keep doctor names and roles on whole words"
+          git push
