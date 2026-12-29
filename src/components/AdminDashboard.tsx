@@ -1,21 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { CalendarCheck, Clock, Mail, Search, Users } from 'lucide-react';
-import { addDoc, collection, deleteDoc, doc, onSnapshot, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { Booking, Status, doctors, isoDay, newBooking, showDay, statusStyle, worksOn } from '../lib/hospital';
+import { useList } from '../lib/useList';
+import { sendEmail } from '../lib/notify';
+import { Booking, Order, Status, doctors, freeSlots, isoDay, newBooking, rs, showDay, showTime, statusStyle } from '../lib/hospital';
 import { SupportTicket, UserProfile } from '../types';
 
-function useList<T>(name: string): T[] {
-  const [rows, setRows] = useState<T[]>([]);
-  useEffect(() => onSnapshot(collection(db, name), (s: any) => {
-    const list: any[] = [];
-    s.forEach((d: any) => list.push({ ...d.data(), id: d.id }));
-    setRows(list);
-  }), [name]);
-  return rows;
-}
-
-const tabs = ['Overview', 'Appointments', 'Patients', 'Doctors', 'Messages'] as const;
+const tabs = ['Overview', 'Appointments', 'Orders and tests', 'Patients', 'Doctors', 'Messages'] as const;
 const card = 'bg-white rounded-2xl border border-slate-200';
 const small = 'px-3 h-9 rounded-full text-sm font-semibold';
 const input = 'h-11 px-4 rounded-xl border border-slate-300 bg-white text-slate-900';
@@ -26,22 +18,24 @@ export default function AdminDashboard() {
   const [status, setStatus] = useState('all');
   const [form, setForm] = useState({ name: '', doctor: doctors[0].name, date: '' });
   const [formError, setFormError] = useState('');
-  const bookings = useList<Booking>('bookings').sort((a, b) => a.appointmentDate.localeCompare(b.appointmentDate));
+  const bookings = useList<Booking>('bookings').sort((a, b) => (a.appointmentDate + a.appointmentTime).localeCompare(b.appointmentDate + b.appointmentTime));
   const patients = useList<UserProfile & { id: string }>('users');
+  const orders = useList<Order>('orders').sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const messages = useList<SupportTicket>('tickets').sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   const today = isoDay();
   const live = bookings.filter((b) => b.status !== 'cancelled');
   const next = live.filter((b) => b.appointmentDate >= today && b.status !== 'completed');
   const has = (...t: (string | undefined)[]) => t.join(' ').toLowerCase().includes(find.toLowerCase());
-  const setBooking = (b: Booking, s: Status) => updateDoc(doc(db, 'bookings', b.id), { status: s });
+  const setBooking = (b: Booking, s: Status) => { updateDoc(doc(db, 'bookings', b.id), { status: s }); if (s === 'confirmed' || s === 'cancelled') sendEmail(b, s); };
   const most = Math.max(1, ...doctors.map((d) => live.filter((b) => b.doctorName === d.name).length));
 
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
     const d = doctors.find((x) => x.name === form.doctor)!;
-    if (!worksOn(d, form.date)) return setFormError(`${d.name} works ${d.when}. Please choose one of those days.`);
-    await addDoc(collection(db, 'bookings'), { ...newBooking(d, form.name, form.date, 'desk'), status: 'confirmed' });
+    const time = freeSlots(d, form.date, bookings)[0];
+    if (!time) return setFormError(`No free time on this day. ${d.name} works ${d.when}.`);
+    await addDoc(collection(db, 'bookings'), { ...newBooking(d, { patientName: form.name, email: '', appointmentDate: form.date, appointmentTime: time, userId: 'desk' }), status: 'confirmed' });
     setForm({ ...form, name: '', date: '' });
     setFormError('');
   };
@@ -57,7 +51,7 @@ export default function AdminDashboard() {
               <td className="px-5 py-3 font-bold text-teal-700 whitespace-nowrap">{b.tokenNumber}</td>
               <td className="px-5 py-3 font-semibold text-slate-900">{b.patientName}</td>
               <td className="px-5 py-3">{b.doctorName}</td>
-              <td className="px-5 py-3 whitespace-nowrap">{showDay(b.appointmentDate)}</td>
+              <td className="px-5 py-3 whitespace-nowrap">{showDay(b.appointmentDate)}<br />{showTime(b.appointmentTime)}</td>
               <td className="px-5 py-3"><span className={`px-3 py-1 rounded-full text-sm font-semibold capitalize ${statusStyle[b.status]}`}>{b.status}</span></td>
               <td className="px-5 py-3 whitespace-nowrap">
                 {b.status === 'pending' && <button onClick={() => setBooking(b, 'confirmed')} className={`${small} bg-teal-600 hover:bg-teal-700 text-white mr-2`}>Confirm</button>}
@@ -75,6 +69,7 @@ export default function AdminDashboard() {
     <div id="admin-dashboard" className="min-h-dvh bg-teal-50 p-4 sm:p-8">
       <div className="max-w-6xl mx-auto">
         <h1 className="text-3xl font-bold text-slate-900">Hospital management</h1>
+        <p className="mt-1">Records in this demo are samples, plus what is added in this browser.</p>
         <div className="mt-5 flex gap-1 overflow-x-auto border-b border-slate-300" role="tablist">
           {tabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setFind(''); }} className={`px-4 py-3 font-semibold whitespace-nowrap border-b-3 ${tab === t ? 'border-teal-600 text-teal-800' : 'border-transparent text-slate-600 hover:text-teal-700'}`}>{t}</button>)}
         </div>
@@ -86,7 +81,7 @@ export default function AdminDashboard() {
                 <div key={name} className={`rounded-2xl p-5 ${['bg-teal-500 text-white', 'bg-lime-300 text-teal-950', 'bg-white text-slate-900', 'bg-teal-900 text-white'][i]}`}><Icon className="w-6 h-6" /><p className="mt-5 text-4xl font-bold">{n}</p><p>{name}</p></div>
               ))}
             </div>
-            <div className="grid xl:grid-cols-[18rem_1fr] gap-5 *:min-w-0">
+            <div className="grid 2xl:grid-cols-[18rem_1fr] gap-5 *:min-w-0">
               <div className={`${card} p-5`}>
                 <h2 className="text-lg font-bold text-slate-900">Bookings by doctor</h2>
                 {doctors.map((d) => { const n = live.filter((b) => b.doctorName === d.name).length; return <div key={d.name} className="mt-4"><p className="flex justify-between"><span>{d.name}</span><b className="text-slate-900">{n}</b></p><div className="mt-1.5 h-2.5 rounded-full bg-teal-100"><div className="h-full rounded-full bg-teal-500" style={{ width: `${(n / most) * 100}%` }} /></div></div>; })}
@@ -113,6 +108,14 @@ export default function AdminDashboard() {
               {rows(bookings.filter((b) => (status === 'all' || b.status === status) && has(b.patientName, b.doctorName, b.tokenNumber)), 'No appointments found.')}
             </div>
           </div>
+        )}
+
+        {tab === 'Orders and tests' && (
+          <ul className="mt-6 grid gap-3">{orders.map((o) => (
+            <li key={o.id} className={`${card} p-5 flex flex-wrap items-center gap-4`}>
+              <b className="text-teal-700">{o.tokenNumber}</b><p className="grow min-w-48"><b className="block text-slate-900">{o.name}</b>{o.items}<br /><span className="text-sm">{o.type === 'lab' ? 'Lab test' : 'Pharmacy'}, {showDay(o.date)}, {o.branchName}</span></p><b className="text-slate-900">{rs(o.total)}</b>
+              <select aria-label={`Status of ${o.tokenNumber}`} value={o.status} onChange={(e) => updateDoc(doc(db, 'orders', o.id), { status: e.target.value })} className={`h-10 px-3 rounded-full font-semibold capitalize ${statusStyle[o.status]}`}>{Object.keys(statusStyle).map((s) => <option key={s}>{s}</option>)}</select>
+            </li>))}</ul>
         )}
 
         {tab === 'Patients' && (

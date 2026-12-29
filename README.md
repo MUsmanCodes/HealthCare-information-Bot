@@ -19,3 +19,16 @@ Needs a host that runs Node.js. Put `GEMINI_API_KEY` in `.env`, never in the cod
 npm install
 npm run dev
 ```
+
+## Appointment emails from Gmail
+
+No password is needed, and none may be put in this repository.
+
+1. Open https://script.google.com with the hospital's Gmail account and create a project.
+2. Paste `gmail-script/Code.gs` and save.
+3. Deploy, New deployment, Web app. Execute as: Me. Who has access: Anyone. Allow the permission to send email.
+4. Copy the web app address into `endpoint` in `public/email-config.json` and `docs/email-config.json`.
+
+## Demo sign in
+
+`admin@demo.pk` and `patient@demo.pk`, password `demo1234`. They open sample data in the visitor's own browser. Replace this sign in before using the project for real patients.

@@ -1,7 +1,9 @@
 // Built-in assistant, used until a Gemini key is connected. Answers in English or Roman Urdu.
 import { addDoc, collection } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { Doctor, branches, doctors, isoDay, newBooking, showDay, worksOn } from '../lib/hospital';
+import { Doctor, branches, doctors, freeSlots, isoDay, labTests, medicines as stock, newBooking, rs, showDay, showTime } from '../lib/hospital';
+import { sendEmail } from '../lib/notify';
+import { getDocs } from 'firebase/firestore';
 
 type Two = [en: string, ur: string];
 const NOTE: Two = [
@@ -44,7 +46,10 @@ const topics: [RegExp, number, string, string][] = [
   [/sleep|insomnia|neend|नींद|نیند/, 3,
     '### Sleep\n- Go to bed and wake up at the same time each day.\n- Stop screens and caffeine well before bed.\n- See a doctor if poor sleep lasts a month, or you snore loudly and feel sleepy all day.',
     '### Neend\n- Roz aik hi waqt par soyein aur uthein.\n- Sone se pehle mobile aur chai coffee band kar dein.\n- Agar aik mahine tak neend kharab rahe, ya zor ke kharate aur din bhar neend aaye to doctor ko dikhayein.'],
-  [/pregnan|hamal|haamla|गर्भ|حمل/, 3,
+  [/tooth|teeth|dental|\bgum|daant|dant |दांत|دانت/, 5,
+    '### Tooth pain\n- Rinse with warm salt water and keep the area clean.\n- Do not put aspirin on the gum.\n- **See a dentist soon** if pain lasts more than 2 days. Face swelling, fever or trouble swallowing is urgent.',
+    '### Daant ka dard\n- Neem garam namak wale pani se kulli karein aur jagah saaf rakhein.\n- Masoore par aspirin na lagayein.\n- **Jald dentist ko dikhayein** agar dard 2 din se zyada rahe. Chehre par soojan, bukhar ya nigalne mein mushkil ho to foran jayein.'],
+  [/pregnan|hamal|haamla|गर्भ|حمل/, 4,
     '### Pregnancy\n- Have regular checkups, and ask your doctor before taking any medicine.\n- **Go to hospital now** for bleeding, severe pain, a severe headache with blurred vision, or if the baby moves less.',
     '### Hamal\n- Baqaida checkup karwayein aur koi bhi dawa doctor se pooch kar lein.\n- **Foran hospital jayein** agar khoon aaye, shadeed dard ho, tez sar dard ke sath dhundla dikhe, ya bachay ki harkat kam ho.'],
   [/dengue|malaria|ڈینگی|डेंगू/, 3,
@@ -68,8 +73,9 @@ const medicines: [RegExp, string, string, string][] = [
 ];
 
 const who: [RegExp, number][] = [
-  [/jenkins|cardio|heart|\bdil\b|दिल|دل /, 0], [/\bchen\b|pediatric|child|\bkid|baby|bach|बच्च|بچ/, 1],
-  [/rostova|neuro|brain|nerve|dimagh|दिमाग|دماغ/, 2], [/wilson|general physician|\bgp\b/, 3],
+  [/bilal|cardio|heart|\bdil\b|दिल|دل /, 0], [/ayesha|pediatric|child|\bkid|baby|bach|बच्च|بچ/, 1],
+  [/usman|neuro|brain|nerve|dimagh|दिमाग|دماغ/, 2], [/imran|general physician|\bgp\b/, 3],
+  [/sana|gyn|women|khawateen/, 4], [/hina|dentist|dental|daant/, 5],
 ];
 const doctorIn = (t: string) => { const w = who.find(([k]) => k.test(t.toLowerCase())); return w && doctors[w[1]]; };
 const card = (d: Doctor, ur: boolean) => `**${d.name}**, ${d.role}\n- ${ur ? 'Din' : 'Days'}: ${d.when}, ${d.hours}\n- Branch: ${d.branch}\n- Fee: ${d.fee}`;
@@ -90,7 +96,7 @@ function dateIn(q: string): string | undefined {
   if (i >= 0) return day((i - new Date().getDay() + 7) % 7 || 7);
 }
 
-export async function hospitalAnswer(messages: { sender: string; text: string }[], attachment: any, userId: string): Promise<string> {
+export async function hospitalAnswer(messages: { sender: string; text: string }[], attachment: any, me?: any): Promise<string> {
   const said = (messages[messages.length - 1]?.text || '').trim();
   const q = said.toLowerCase();
   const past = messages.slice(0, -1);
@@ -123,20 +129,23 @@ export async function hospitalAnswer(messages: { sender: string; text: string }[
     const [name, dn] = [...last.matchAll(/\*\*(.+?)\*\*/g)].map((m) => m[1]);
     const d = doctors.find((x) => x.name === dn);
     const date = dateIn(q);
-    if (d && (!date || date < isoDay() || !worksOn(d, date))) return say([
+    const taken: any[] = [];
+    (await getDocs(collection(db, 'bookings'))).forEach((x: any) => taken.push(x.data()));
+    if (d && (!date || !freeSlots(d, date, taken).length)) return say([
       `Step 3 of 3. **${name}** will see **${d.name}**. That day is not available. The doctor works ${d.when}. Which day suits you?`,
       `Step 3 of 3 (Marhala 3). **${name}** ke liye **${d.name}**. Us din doctor nahi hote. Doctor ${d.when} ko hote hain. Kaunsa din theek hai?`]);
     if (d && date) {
-      const b = newBooking(d, name, date, userId);
+      const b = newBooking(d, { patientName: name, email: me?.email || '', appointmentDate: date, appointmentTime: freeSlots(d, date, taken)[0], userId: me?.uid || 'anonymous' });
       await addDoc(collection(db, 'bookings'), b);
-      return say([`### Your visit is booked\n- Token: \`${b.tokenNumber}\`\n- Patient: ${name}\n- Doctor: ${d.name}\n- Day: ${showDay(date)}, ${d.hours}\n- Fee: ${d.fee}\n\nSee it in **My Appointments**. This is a demo hospital, so the token is not real.`,
-        `### Booking ho gayi\n- Token: \`${b.tokenNumber}\`\n- Mareez: ${name}\n- Doctor: ${d.name}\n- Din: ${showDay(date)}, ${d.hours}\n- Fee: ${d.fee}\n\n**My Appointments** mein dekh sakte hain. Ye demo hospital hai, token asli nahi.`]);
+      sendEmail(b, 'booked');
+      return say([`### Your visit is booked\n- Token: \`${b.tokenNumber}\`\n- Patient: ${name}\n- Doctor: ${d.name}\n- Time: ${showDay(date)}, ${showTime(b.appointmentTime)}\n- Branch: ${d.branch}\n- Fee: ${d.fee}\n\nSee it in **My Appointments**. This is a demo hospital, so the token is not real.`,
+        `### Booking ho gayi\n- Token: \`${b.tokenNumber}\`\n- Mareez: ${name}\n- Doctor: ${d.name}\n- Waqt: ${showDay(date)}, ${showTime(b.appointmentTime)}\n- Branch: ${d.branch}\n- Fee: ${d.fee}\n\n**My Appointments** mein dekh sakte hain. Ye demo hospital hai, token asli nahi.`]);
     }
   }
   if (/\bbook|appointment|token|queue|milna hai|number lag|अपॉइंटमेंट|اپائنٹمنٹ/.test(q)) return say(['Step 1 of 3. Sure, let us book it. What is the patient\'s full name?', 'Step 1 of 3 (Marhala 1). Zaroor. Mareez ka poora naam kya hai?']);
 
   const med = medicines.filter(([k]) => k.test(q));
-  const hits = topics.filter(([k]) => k.test(q));
+  const hits = topics.filter(([k]) => k.test(q)).sort((a, b) => Number(b[1] === 4) - Number(a[1] === 4));
   if (med.length) return med.map((m) => `- **${m[1]}**: ${ur ? m[3] : m[2]}.`).join('\n') + say(['\n\nAsk a doctor or pharmacist about the right dose for you.', '\n\nApni khuraak ke liye doctor ya pharmacist se poochein.']) + say(NOTE);
   if (hits.length) {
     const d = /child|\bkid|baby|bach|son\b|daughter|beta|beti|बच्च|بچ/.test(q) ? doctors[1] : doctors[hits[0][1]];
@@ -146,8 +155,10 @@ export async function hospitalAnswer(messages: { sender: string; text: string }[
   const named = doctorIn(q) || (/^(and |aur )?.{0,30}(fee|timing|time|when|kab|kitni|branch|where|kahan)/.test(q) && q.length < 40 ? doctorIn(last.match(/^\*\*(Dr\. .+?)\*\*/)?.[1] || '') : undefined);
   if (named) return card(named, ur) + say(['\n\nType **book** to get a token.', '\n\nToken ke liye **book** likhein.']);
   if (/doctor|\bdr\b|\bfee|timing|schedule|specialist|available|डॉक्टर|ڈاکٹر/.test(q)) return table(ur) + say(['\n\nType **book** to get a token.', '\n\nToken ke liye **book** likhein.']);
+  if (/\blab\b|\btest|\becg\b|x-?ray|\bcbc\b/.test(q)) return labTests.map((t) => `- **${t.name}**: ${rs(t.price)}. ${t.prep}.`).join('\n') + say(['\n\nBook on the [Lab Tests](#lab) page.', '\n\n[Lab Tests](#lab) page par book karein.']);
+  if (/review|rating|feedback/.test(q)) return say(['Read or add reviews on the [Reviews](#reviews) page.', 'Reviews [yahan](#reviews) parhein ya likhein.']);
   if (/branch|location|address|\bmap|where|kahan|hospital|contact|phone|अस्पताल|ہسپتال/.test(q)) return branches.map((b) => `**${b.name}**\n- ${b.address}\n- ${b.phone}\n- ${b.hours}\n- [${ur ? 'Naqsha kholein' : 'Open map'}](${b.map})`).join('\n\n');
-  if (/medicine|medication|pharmacy|tablet|drug|dawa|दवा|دوا/.test(q)) return say(['### Medicines at our pharmacy\n', '### Hamari pharmacy ki dawayein\n']) + medicines.map((m) => `- **${m[1]}**: ${(ur ? m[3] : m[2]).split('.')[0]}`).join('\n') + say(NOTE);
+  if (/medicine|medication|pharmacy|tablet|drug|dawa|दवा|دوا/.test(q)) return say(['### Medicines at our pharmacy\n', '### Hamari pharmacy ki dawayein\n']) + stock.map((m) => `- **${m.name}**: ${m.kind}, ${rs(m.price)}${m.rx ? (ur ? ' (nuskha zaroori)' : ' (prescription)') : ''}`).join('\n') + say(['\n\nOrder on the [Pharmacy](#pharmacy) page.', '\n\n[Pharmacy](#pharmacy) page par order karein.']);
   if (/thank|shukriya|jazak|शुक्रिया|شکریہ/.test(q)) return say(['You are welcome. Take care!', 'Koi baat nahi. Apna khayal rakhein!']);
   if (/^(hi|hello|hey|salam|assalam|aoa|नमस्ते|سلام)/.test(q)) return say([
     'Hello, I am Aurora. I can help with:\n- **Doctors**, timings and fees\n- **Booking** a visit\n- **Branches** and maps\n- **Medicines**\n- Symptoms such as fever, headache, cough, stomach pain or allergy',

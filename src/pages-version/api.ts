@@ -1,6 +1,7 @@
 // Stands in for server.ts on GitHub Pages, which cannot run a server.
 import { healthcareSystemInstruction } from '../lib/systemInstruction';
 import { hospitalAnswer } from './answers';
+import { demoUsers } from './seed';
 
 export const isPages = import.meta.env.MODE === 'pages';
 const AI_KEY = 'healthcare_gemini_key';
@@ -32,7 +33,7 @@ async function gemini(path: string, body: any) {
 async function chat({ messages, model, attachment, useWebSearch }: any) {
   if (!getAiKey()) {
     const me = users().find((u) => u.token === localStorage.getItem('healthcare_auth_token'));
-    return { text: await hospitalAnswer(messages, attachment, me?.uid || 'anonymous'), sources: [] };
+    return { text: await hospitalAnswer(messages, attachment, me), sources: [] };
   }
   let system = healthcareSystemInstruction + `\n\nYour name is Aurora. Today is ${new Date().toDateString()}. Reply in the language of the user's last message. If it is Roman Urdu, reply in simple Roman Urdu. Keep answers short. You cannot create bookings: ask the user to use the Book a visit form. For possible emergencies, first tell the user to call the local emergency number (Pakistan: 1122 or 115).`;
   if (model === 'gpt-wrapper') system += '\n\nBe concise, highly structured, direct and slightly formal.';
@@ -72,12 +73,15 @@ async function handle(path: string, b: any): Promise<any> {
     const user = {
       uid: b.uid, email, salt, passwordHash: await hash(b.password, salt), token: crypto.randomUUID(),
       displayName: b.displayName, createdAt: new Date().toISOString(), isPremium: false, apiUsageCount: 0,
-      role: email.includes('admin') ? 'admin' : 'user',
+      role: 'user',
     };
     saveUsers([...all, user]);
     return { token: user.token, user: profile(user) };
   }
   if (path === '/api/auth/login') {
+    // Demo accounts for visitors. They open sample data only.
+    const demo = demoUsers.find((u) => u.email === b.email.toLowerCase());
+    if (demo && b.password === 'demo1234' && !all.some((u) => u.email === demo.email)) all.push({ ...demo, salt: demo.uid, passwordHash: await hash('demo1234', demo.uid) });
     const user = all.find((u) => u.email === b.email.toLowerCase());
     if (!user || user.passwordHash !== (await hash(b.password, user.salt))) throw new Error('Invalid email or password. Accounts are saved only in the browser where they were created.');
     user.token = crypto.randomUUID();

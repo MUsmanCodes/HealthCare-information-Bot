@@ -128,7 +128,7 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
         localStorage.setItem('healthcare_auth_token', data.token);
         onAuthChange(newProfile);
         setSuccess('Account created successfully! Welcome to Healthcare AI Portal.');
-        onNavigate('chat');
+        onNavigate('appointments');
       } else {
         // 1. Verify credentials and login on custom backend
         const res = await apiFetch('/api/auth/login', {
@@ -154,7 +154,7 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
         localStorage.setItem('healthcare_auth_token', data.token);
         onAuthChange(data.user);
         setSuccess('Signed in successfully!');
-        onNavigate('chat');
+        onNavigate(data.user.role === 'admin' ? 'admin' : 'appointments');
       }
     } catch (err: any) {
       console.error(err);
@@ -162,6 +162,16 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
     } finally {
       setLoading(false);
     }
+  };
+
+  const demoLogin = async (demoEmail: string) => {
+    setError('');
+    const res = await apiFetch('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: demoEmail, password: 'demo1234' }) });
+    const data = await res.json();
+    if (!res.ok) return setError(data.error);
+    localStorage.setItem('healthcare_auth_token', data.token);
+    onAuthChange(data.user);
+    onNavigate(data.user.role === 'admin' ? 'admin' : 'appointments');
   };
 
   const handleGoogleSignIn = async () => {
@@ -469,6 +479,14 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
             )}
 
             {/* Form Fields */}
+            {isPages && !isForgotPassword && (
+              <div className="mb-6 grid grid-cols-2 gap-3 text-[15px]">
+                <button type="button" onClick={() => demoLogin('patient@demo.pk')} className="h-11 rounded-lg border-2 border-teal-600 text-teal-800 hover:bg-teal-50 font-semibold">Demo patient</button>
+                <button type="button" onClick={() => demoLogin('admin@demo.pk')} className="h-11 rounded-lg border-2 border-teal-600 text-teal-800 hover:bg-teal-50 font-semibold">Demo admin</button>
+                <p className="col-span-2 text-sm text-center">Or use your own email. It is saved only in this browser, so do not use your real Gmail password.</p>
+              </div>
+            )}
+
             <form onSubmit={handleAuthSubmit} className="space-y-4">
               {isSignUp && !isForgotPassword && (
                 <div>
@@ -481,7 +499,7 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                       className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-900 focus:outline-none focus:border-teal-600 transition-colors"
-                      placeholder="e.g., Dr. Jane Doe"
+                      placeholder="e.g. Ali Hassan"
                     />
                   </div>
                 </div>
@@ -497,7 +515,7 @@ export default function UserProfile({ currentUser, onAuthChange, onNavigate }: U
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-900 focus:outline-none focus:border-teal-600 transition-colors"
-                    placeholder="you@hospital.com"
+                    placeholder="you@gmail.com"
                   />
                 </div>
               </div>

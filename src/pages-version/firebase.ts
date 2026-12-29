@@ -1,10 +1,16 @@
 // Stands in for Firebase on GitHub Pages: data stays in this browser (localStorage).
+import { seed } from './seed';
+
 type Row = Record<string, any>;
 const KEY = 'healthcare_db';
 const load = (): Record<string, Record<string, Row>> => {
   try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; }
 };
 let data = load();
+if (!localStorage.getItem(KEY + '_demo')) {
+  seed(data);
+  try { localStorage.setItem(KEY, JSON.stringify(data)); localStorage.setItem(KEY + '_demo', '1'); } catch { console.warn('Browser storage is full'); }
+}
 const listeners = new Set<() => void>();
 window.addEventListener('storage', (e) => {
   if (e.key === KEY) { data = load(); listeners.forEach((f) => f()); }

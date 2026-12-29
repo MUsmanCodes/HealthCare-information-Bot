@@ -7,19 +7,27 @@ import React, { useState, useEffect } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from './lib/firebase';
-import { apiFetch } from './pages-version/api';
-import { UserProfile, ActiveTab } from './types';
+import { apiFetch, isPages } from './pages-version/api';
+import { UserProfile, ActiveTab, allTabs } from './types';
+import * as P from './components/Pages';
 import LandingPage from './components/LandingPage';
 import ChatInterface from './components/ChatInterface';
 import UserProfileComponent from './components/UserProfile';
 import AdminDashboard from './components/AdminDashboard';
 import Sidebar from './components/Sidebar';
 import Appointments from './components/Appointments';
-import SiteHeader, { SiteFooter } from './components/SiteHeader';
+
+const guest: UserProfile = { uid: 'anonymous', email: '', displayName: 'Guest', createdAt: new Date().toISOString(), isPremium: false, apiUsageCount: 0, role: 'user' };
+const tabNow = (): ActiveTab => allTabs.find((t) => t === window.location.hash.slice(1)) || 'landing';
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
-  const [activeTab, setActiveTab] = useState<ActiveTab>('landing');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(tabNow);
+  useEffect(() => {
+    const show = () => { setActiveTab(tabNow()); window.scrollTo(0, 0); };
+    window.addEventListener('hashchange', show);
+    return () => window.removeEventListener('hashchange', show);
+  }, []);
   const [authLoading, setAuthLoading] = useState(true);
 
   // Sync Session and Firebase Auth State
@@ -120,7 +128,7 @@ export default function App() {
   };
 
   const navigateToTab = (tab: ActiveTab) => {
-    setActiveTab(tab);
+    window.location.hash = tab;
   };
 
   if (authLoading) {
@@ -137,35 +145,24 @@ export default function App() {
   return (
     <div className="flex flex-col min-h-screen bg-white text-slate-600 font-sans" id="app-root">
       
-      {activeTab === 'landing'
-        ? <SiteHeader user={currentUser} activeTab={activeTab} onTab={navigateToTab} />
-        : <Sidebar user={currentUser} activeTab={activeTab} onTab={navigateToTab} />}
-
-      {/* RENDER ACTIVE TAB VIEW */}
-      <main className={activeTab === 'landing' ? 'flex-1' : 'flex-1 pt-14 lg:pt-0 lg:pl-72'}>
-        {activeTab === 'appointments' && (
-          <Appointments user={currentUser} onBook={() => { navigateToTab('landing'); setTimeout(() => document.getElementById('book')?.scrollIntoView(), 80); }} />
-        )}
-        {activeTab === 'landing' && (
-          <LandingPage onNavigate={navigateToTab} currentUser={currentUser} />
-        )}
-        {activeTab === 'chat' && (
-          <ChatInterface currentUser={currentUser} onNavigate={navigateToTab} />
-        )}
-        {activeTab === 'profile' && (
-          <UserProfileComponent 
-            currentUser={currentUser} 
-            onAuthChange={handleAuthChange} 
-            onNavigate={navigateToTab} 
-          />
-        )}
-        {activeTab === 'admin' && currentUser?.role === 'admin' && (
-          <AdminDashboard />
-        )}
+      <Sidebar user={currentUser} activeTab={activeTab} />
+      <main className="flex-1 pt-14 lg:pt-0 lg:pl-72">
+        {activeTab === 'landing' && <LandingPage />}
+        {activeTab === 'chat' && <ChatInterface currentUser={currentUser || (isPages ? guest : null)} onNavigate={navigateToTab} />}
+        {activeTab === 'book' && <P.Book user={currentUser} />}
+        {activeTab === 'appointments' && <Appointments user={currentUser} />}
+        {activeTab === 'services' && <P.Services />}
+        {activeTab === 'doctors' && <P.Doctors />}
+        {activeTab === 'pharmacy' && <P.Pharmacy user={currentUser} />}
+        {activeTab === 'lab' && <P.Lab user={currentUser} />}
+        {activeTab === 'branches' && <P.Branches />}
+        {activeTab === 'reviews' && <P.Reviews user={currentUser} />}
+        {activeTab === 'pricing' && <P.Plans user={currentUser} />}
+        {activeTab === 'faq' && <P.Faq />}
+        {activeTab === 'contact' && <P.Contact user={currentUser} />}
+        {activeTab === 'admin' && currentUser?.role === 'admin' && <AdminDashboard />}
+        {(activeTab === 'profile' || (activeTab === 'admin' && currentUser?.role !== 'admin')) && <UserProfileComponent currentUser={currentUser} onAuthChange={handleAuthChange} onNavigate={navigateToTab} />}
       </main>
-
-      {/* FOOTER BAR */}
-      {activeTab === 'landing' && <SiteFooter onTab={navigateToTab} />}
     </div>
   );
 }
