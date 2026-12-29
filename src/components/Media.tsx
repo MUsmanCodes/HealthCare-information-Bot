@@ -31,5 +31,5 @@ export function Clip({ name, label, className = '', active = true, controls }: {
 
 export const Arrows = ({ at, of, go }: { at: number; of: number; go: (step: number) => void }) => {
   const two = (n: number) => String(n).padStart(2, '0');
-  return <div className="flex items-center gap-2 text-cream tabular-nums"><button aria-label="Previous" onClick={() => go(-1)} className="w-11 h-11 grid place-items-center hover:text-gold"><ArrowLeft /></button>{two(at + 1)} / {two(of)}<button aria-label="Next" onClick={() => go(1)} className="w-11 h-11 grid place-items-center hover:text-gold"><ArrowRight /></button></div>;
+  return <div className="flex items-center gap-2 tabular-nums"><button aria-label="Previous" onClick={() => go(-1)} className="w-11 h-11 grid place-items-center rounded-full border border-current"><ArrowLeft /></button>{two(at + 1)} / {two(of)}<button aria-label="Next" onClick={() => go(1)} className="w-11 h-11 grid place-items-center rounded-full border border-current"><ArrowRight /></button></div>;
 };

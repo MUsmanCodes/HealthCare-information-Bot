@@ -7,9 +7,10 @@
 @theme {
   --font-sans: "Figtree Variable", "Segoe UI", system-ui, sans-serif;
   --font-display: "Marcellus", "Optima", serif;
-  --color-ink: #08201b;
-  --color-pine: #0f332b;
-  --color-cream: #efe9dc;
+  --color-ink: #3b4249;
+  --color-pine: #545c65;
+  --color-cream: #ffffff;
+  --color-mist: #eef0f2;
   --color-gold: #f2b441;
   --text-xs: 0.8125rem;
   --color-teal-50: #effaf6;
@@ -38,7 +39,7 @@ button { cursor: pointer; }
 /* Movement. The 3D turns follow the scroll in browsers that support it. */
 .logo3d { display: inline-block; perspective: 500px; }
 .logo3d img { animation: sway 7s ease-in-out infinite; filter: drop-shadow(0 6px 8px #0007); }
-.float3d { animation: sway 8s ease-in-out infinite; filter: drop-shadow(0 16px 12px #08201b44); }
+.float3d { animation: sway 8s ease-in-out infinite; filter: drop-shadow(0 16px 12px #3b424944); }
 .group:hover .float3d { animation-duration: 2.5s; }
 .zoom { animation: zoom 9s ease-out both; }
 .drift { animation: zoom 24s ease-in-out infinite alternate; }

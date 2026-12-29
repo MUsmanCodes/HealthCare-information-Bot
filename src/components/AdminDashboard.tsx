@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
-import { CalendarCheck, Clock, Mail, Search, Users } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { addDoc, collection, deleteDoc, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useList } from '../lib/useList';
+import Overview from './Overview';
+import { Page, panel as card } from './Frame';
 import { sendEmail } from '../lib/notify';
-import { Booking, Order, Status, doctors, freeSlots, isoDay, newBooking, rs, showDay, showTime, statusStyle } from '../lib/hospital';
+import { Booking, Order, Status, branches, doctors, photos, freeSlots, isoDay, newBooking, rs, showDay, showTime, statusStyle } from '../lib/hospital';
 import { SupportTicket, UserProfile } from '../types';
 
 const tabs = ['Overview', 'Appointments', 'Orders and tests', 'Patients', 'Doctors', 'Messages'] as const;
-const card = 'bg-white rounded-2xl border border-slate-200';
 const small = 'px-3 h-9 rounded-full text-sm font-semibold';
 const input = 'h-11 px-4 rounded-xl border border-slate-300 bg-white text-slate-900';
 
@@ -28,7 +29,6 @@ export default function AdminDashboard() {
   const next = live.filter((b) => b.appointmentDate >= today && b.status !== 'completed');
   const has = (...t: (string | undefined)[]) => t.join(' ').toLowerCase().includes(find.toLowerCase());
   const setBooking = (b: Booking, s: Status) => { updateDoc(doc(db, 'bookings', b.id), { status: s }); if (s === 'confirmed' || s === 'cancelled') sendEmail(b, s); };
-  const most = Math.max(1, ...doctors.map((d) => live.filter((b) => b.doctorName === d.name).length));
 
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,11 +43,11 @@ export default function AdminDashboard() {
   const rows = (list: Booking[], empty: string) => (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[46rem] text-left text-[15px]">
-        <thead className="text-sm text-slate-500"><tr>{['Token', 'Patient', 'Doctor', 'Date', 'Status', 'Action'].map((h) => <th key={h} className="px-5 py-3 font-semibold">{h}</th>)}</tr></thead>
+        <thead className="bg-mist text-sm text-slate-700"><tr>{['Token', 'Patient', 'Doctor', 'Date', 'Status', 'Action'].map((h) => <th key={h} className="px-5 py-3 font-semibold">{h}</th>)}</tr></thead>
         <tbody className="divide-y divide-slate-100">
           {list.length === 0 && <tr><td colSpan={6} className="px-5 py-10 text-center">{empty}</td></tr>}
           {list.map((b) => (
-            <tr key={b.id}>
+            <tr key={b.id} className="hover:bg-mist">
               <td className="px-5 py-3 font-bold text-teal-700 whitespace-nowrap">{b.tokenNumber}</td>
               <td className="px-5 py-3 font-semibold text-slate-900">{b.patientName}</td>
               <td className="px-5 py-3">{b.doctorName}</td>
@@ -66,30 +66,13 @@ export default function AdminDashboard() {
   );
 
   return (
-    <div id="admin-dashboard" className="min-h-dvh bg-cream p-4 sm:p-8">
-      <div className="max-w-6xl mx-auto">
-        <h1 className="text-3xl font-bold text-slate-900">Hospital management</h1>
-        <p className="mt-1">Records in this demo are samples, plus what is added in this browser.</p>
-        <div className="mt-5 flex gap-1 overflow-x-auto border-b border-slate-300" role="tablist">
-          {tabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setFind(''); }} className={`px-4 py-3 font-semibold whitespace-nowrap border-b-3 ${tab === t ? 'border-teal-600 text-teal-800' : 'border-transparent text-slate-600 hover:text-teal-700'}`}>{t}</button>)}
+    <Page id="admin" title="Hospital management" text="Records in this demo are samples, plus what is added in this browser." photo={photos.doctor(1100, 600)} facts={[[next.length, 'visits ahead'], [doctors.length, 'doctors'], [branches.length, 'branches']]}>
+      <div id="admin-dashboard">
+        <div className="flex gap-1 overflow-x-auto rounded-xl bg-mist border border-slate-300 p-1.5" role="tablist">
+          {tabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setFind(''); }} className={`grow px-4 py-2.5 rounded-lg font-semibold whitespace-nowrap ${tab === t ? 'bg-ink text-white' : 'text-slate-700 hover:bg-slate-200'}`}>{t}</button>)}
         </div>
 
-        {tab === 'Overview' && (
-          <div className="mt-6 grid gap-5 *:min-w-0">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              {([[CalendarCheck, 'Visits today', live.filter((b) => b.appointmentDate === today).length], [Clock, 'Waiting to confirm', bookings.filter((b) => b.status === 'pending').length], [Users, 'Patients', patients.length], [Mail, 'Open messages', messages.filter((m) => m.status === 'open').length]] as [any, string, number][]).map(([Icon, name, n], i) => (
-                <div key={name} className={`rounded-2xl p-5 ${['bg-teal-500 text-white', 'bg-lime-300 text-teal-950', 'bg-white text-slate-900', 'bg-teal-900 text-white'][i]}`}><Icon className="w-6 h-6" /><p className="mt-5 text-4xl font-bold">{n}</p><p>{name}</p></div>
-              ))}
-            </div>
-            <div className="grid 2xl:grid-cols-[18rem_1fr] gap-5 *:min-w-0">
-              <div className={`${card} p-5`}>
-                <h2 className="text-lg font-bold text-slate-900">Bookings by doctor</h2>
-                {doctors.map((d) => { const n = live.filter((b) => b.doctorName === d.name).length; return <div key={d.name} className="mt-4"><p className="flex justify-between"><span>{d.name}</span><b className="text-slate-900">{n}</b></p><div className="mt-1.5 h-2.5 rounded-full bg-teal-100"><div className="h-full rounded-full bg-teal-500" style={{ width: `${(n / most) * 100}%` }} /></div></div>; })}
-              </div>
-              <div className={card}><h2 className="p-5 pb-2 text-lg font-bold text-slate-900">Coming up</h2>{rows(next.slice(0, 6), 'No visits are booked.')}</div>
-            </div>
-          </div>
-        )}
+        {tab === 'Overview' && <div className="mt-6"><Overview bookings={bookings} orders={orders} patients={patients.length} messages={messages} open={setTab}><div className={card}><h2 className="p-5 pb-2 text-lg font-bold text-slate-900">Coming up</h2>{rows(next.slice(0, 7), 'No visits are booked.')}</div></Overview></div>}
 
         {tab === 'Appointments' && (
           <div className="mt-6 grid gap-5 *:min-w-0">
@@ -111,7 +94,7 @@ export default function AdminDashboard() {
         )}
 
         {tab === 'Orders and tests' && (
-          <ul className="mt-6 grid gap-3">{orders.map((o) => (
+          <ul className="mt-6 grid xl:grid-cols-2 gap-4">{orders.map((o) => (
             <li key={o.id} className={`${card} p-5 flex flex-wrap items-center gap-4`}>
               <b className="text-teal-700">{o.tokenNumber}</b><p className="grow min-w-48"><b className="block text-slate-900">{o.name}</b>{o.items}<br /><span className="text-sm">{o.type === 'lab' ? 'Lab test' : 'Pharmacy'}, {showDay(o.date)}, {o.branchName}</span></p><b className="text-slate-900">{rs(o.total)}</b>
               <select aria-label={`Status of ${o.tokenNumber}`} value={o.status} onChange={(e) => updateDoc(doc(db, 'orders', o.id), { status: e.target.value })} className={`h-10 px-3 rounded-full font-semibold capitalize ${statusStyle[o.status]}`}>{Object.keys(statusStyle).map((s) => <option key={s}>{s}</option>)}</select>
@@ -126,7 +109,7 @@ export default function AdminDashboard() {
                 <li key={p.id} className="px-5 py-4 flex flex-wrap items-center gap-x-6 gap-y-2">
                   <span className="grow min-w-48"><b className="block text-slate-900">{p.displayName}</b>{p.email}</span>
                   <span>{bookings.filter((b) => b.userId === p.id).length} visits</span><span>{p.apiUsageCount || 0} questions</span>
-                  <button onClick={() => updateDoc(doc(db, 'users', p.id), { isPremium: !p.isPremium })} className={`${small} ${p.isPremium ? 'bg-lime-300 text-teal-950' : 'bg-slate-100 text-slate-700'}`}>{p.isPremium ? 'Professional' : 'Free'}</button>
+                  <button onClick={() => updateDoc(doc(db, 'users', p.id), { isPremium: !p.isPremium })} className={`${small} ${p.isPremium ? 'bg-ink text-white' : 'bg-slate-100 text-slate-700'}`}>{p.isPremium ? 'Professional' : 'Free'}</button>
                 </li>
               ))}
               {patients.length === 0 && <li className="p-10 text-center">No patients have signed up yet.</li>}
@@ -135,7 +118,7 @@ export default function AdminDashboard() {
         )}
 
         {tab === 'Doctors' && (
-          <div className="mt-6 grid sm:grid-cols-2 gap-5">
+          <div className="mt-6 grid md:grid-cols-2 2xl:grid-cols-3 gap-5">
             {doctors.map((d) => (
               <div key={d.name} className={`${card} p-5 flex gap-5`}>
                 <img src={d.photo(200, 240)} alt={d.name} className="w-24 h-28 rounded-2xl object-cover bg-teal-100" />
@@ -146,7 +129,7 @@ export default function AdminDashboard() {
         )}
 
         {tab === 'Messages' && (
-          <ul className="mt-6 grid gap-4">
+          <ul className="mt-6 grid lg:grid-cols-2 2xl:grid-cols-3 gap-4">
             {messages.length === 0 && <li className={`${card} p-10 text-center`}>No messages yet.</li>}
             {messages.map((m) => (
               <li key={m.id} className={`${card} p-5`}>
@@ -161,6 +144,6 @@ export default function AdminDashboard() {
           </ul>
         )}
       </div>
-    </div>
+    </Page>
   );
 }

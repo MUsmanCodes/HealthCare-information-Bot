@@ -16,6 +16,7 @@ import UserProfileComponent from './components/UserProfile';
 import AdminDashboard from './components/AdminDashboard';
 import Sidebar from './components/Sidebar';
 import Login from './components/Login';
+import Account from './components/Account';
 import Appointments from './components/Appointments';
 
 const guest: UserProfile = { uid: 'anonymous', email: '', displayName: 'Guest', createdAt: new Date().toISOString(), isPremium: false, apiUsageCount: 0, role: 'user' };
@@ -164,7 +165,7 @@ export default function App() {
         {activeTab === 'faq' && <P.Faq />}
         {activeTab === 'contact' && <P.Contact user={currentUser} />}
         {activeTab === 'admin' && currentUser?.role === 'admin' && <AdminDashboard />}
-        {(activeTab === 'profile' || (activeTab === 'admin' && currentUser?.role !== 'admin')) && <UserProfileComponent currentUser={currentUser} onAuthChange={handleAuthChange} onNavigate={navigateToTab} />}
+        {(activeTab === 'profile' || (activeTab === 'admin' && currentUser?.role !== 'admin')) && (isPages && currentUser ? <Account user={currentUser} onAuthChange={handleAuthChange} /> : <UserProfileComponent currentUser={currentUser} onAuthChange={handleAuthChange} onNavigate={navigateToTab} />)}
       </Sidebar>
     </div>
   );

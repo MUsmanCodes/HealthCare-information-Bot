@@ -182,7 +182,7 @@ def logo():
 
 def scene():
     random.seed(11)
-    box((40, 40, .1), (0, 0, -.05), mat('0b2c25', .32), None, 0)
+    box((40, 40, .1), (0, 0, -.05), mat('4a525a', .4), None, 0)
     pal = [mat(c, .22) for c in ('fbf4e2', '1fa883', 'f2b441', 'e2674a', 'f7f8f5', '7cc9b4')]
     spots = []
     for _ in range(4000):
@@ -199,7 +199,7 @@ def scene():
         else: tablet((x, y, .07), (0, 0, z), random.choice(pal), None, random.uniform(.2, .27), .13)
     p = empty((-3.5, .9, .62), (0, 0, 14)); p.scale = (1.15,) * 3; tablets('Paracetamol', '500 mg, 20 tablets', '1fa883', 'fbf4e2')(p)
     p = empty((3.7, 1, .66), (0, 0, -14)); p.scale = (1.15,) * 3; syrup(p)
-    light((-5, -2, 6), 700, 2.5, (1, .93, .8)); light((6, 5, 5), 500, 3, (.55, 1, .85), False); light((0, 6, 7), 260, 4, (1, 1, 1), False)
+    light((-5, -2, 6), 700, 2.5, (1, .93, .8)); light((6, 5, 5), 500, 3, (1, 1, 1), False); light((0, 6, 7), 260, 4, (1, 1, 1), False)
     camera((0, -8.2, 6.6), (0, 1.1, .2), 40, 1.6)
 
 T = tablets

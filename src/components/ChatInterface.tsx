@@ -6,6 +6,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { jsPDF } from 'jspdf';
 import { createPortal } from 'react-dom';
+import { doctors } from '../lib/hospital';
+import { bookDoctor } from './Pages';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { 
@@ -736,7 +738,7 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
   );
 
   return (
-    <div className={`flex h-[calc(100dvh-4rem)] lg:h-[calc(100dvh-5rem)] overflow-hidden font-sans ${darkMode ? 'dark bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-800'}`} id="chat-interface">
+    <div className={`flex h-[calc(100dvh-4rem)] lg:h-[calc(100dvh-5rem)] overflow-hidden font-sans ${darkMode ? 'dark bg-slate-950 text-slate-100' : 'text-slate-800'}`} id="chat-interface">
       
       {/* CHAT HISTORY, shown inside the left menu */}
       {slot && createPortal(
@@ -1202,13 +1204,18 @@ export default function ChatInterface({ currentUser, onNavigate }: ChatInterface
 
             <div className="flex justify-between items-center text-xs text-slate-500 dark:text-slate-400 font-medium px-1">
               <span>Press <strong>Enter</strong> to submit, <strong>Ctrl + /</strong> to toggle Dark/Light</span>
-              <span>Healthcare Information Bot v2.5.0</span>
+              <span>Answers are general information</span>
             </div>
 
           </div>
         </footer>
 
       </main>
+      <aside className={`hidden xl:flex w-76 shrink-0 flex-col gap-6 overflow-y-auto border-l p-5 ${darkMode ? 'bg-slate-900 border-slate-800' : 'bg-white/85 border-slate-300'}`}>
+        <section><h2 className="font-bold">Ask about</h2><ul className="mt-3 flex flex-wrap gap-2">{['Mujhe bukhar hai', 'Sar mein dard', 'Skin allergy', 'Back pain', 'Aankh mein dard', 'Lab test prices', 'Medicine list', 'Branches'].map((q) => <li key={q}><button disabled={isTyping} onClick={() => handleSendMessage(q)} className="h-10 px-4 rounded-full bg-mist hover:bg-slate-200 text-slate-800 text-[15px]">{q}</button></li>)}</ul></section>
+        <section><h2 className="font-bold">Doctors today</h2><ul className="mt-3 grid gap-3">{doctors.filter((d) => d.days.includes(new Date().getDay())).map((d) => <li key={d.name}><button onClick={() => bookDoctor(d.name)} className="flex items-center gap-3 text-left leading-snug"><img src={d.photo(100, 100)} alt="" className="w-12 h-12 rounded-full object-cover bg-slate-200" /><span><b className="block">{d.name}</b>{d.hours}</span></button></li>)}</ul></section>
+        <p className="mt-auto rounded-xl bg-red-50 text-red-900 p-4">Chest pain, trouble breathing or heavy bleeding? Call <a href="tel:1122" className="font-bold underline">1122</a> now.</p>
+      </aside>
     </div>
   );
 }

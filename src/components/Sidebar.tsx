@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Ambulance, CalendarCheck, CalendarPlus, CircleHelp, CirclePlay, FlaskConical, HeartPulse, Home, LayoutDashboard, Mail, MapPin, Menu, MessageCircle, Pill, Star, Stethoscope, Tag, UserRound, X } from 'lucide-react';
 import { ActiveTab, UserProfile } from '../types';
 import { Logo } from './Media';
+import { Watermark } from './Frame';
 
 // Top bar with the logo in the centre, and the left menu. Every item is its own page (#doctors, #pharmacy, ...).
 const menu: [any, string, ActiveTab][] = [
@@ -38,7 +39,7 @@ export default function Sidebar({ user, activeTab, children }: { user: UserProfi
           <span className="min-w-0"><b className="block truncate">{user ? user.displayName : 'Sign In'}</b><span className="block text-sm text-cream/70 truncate">{user ? 'Account and sign out' : 'Save chats and bookings'}</span></span>
         </a>
       </aside>
-      <main className={`flex-1 pt-16 lg:pt-20 transition-[padding] duration-300 ${open ? 'lg:pl-68' : ''}`}>{children}</main>
+      <main className={`relative flex-1 bg-white pt-16 lg:pt-20 transition-[padding] duration-300 ${open ? 'lg:pl-68' : ''}`}>{activeTab !== 'landing' && <Watermark />}{children}</main>
     </>
   );
 }
