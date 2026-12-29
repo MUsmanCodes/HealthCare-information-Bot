@@ -1,0 +1,821 @@
+# One-time update: photos, left menu, hospital management and better assistant.
+# It stops if the update is already here, so it never overwrites later work.
+name: Update site
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/update-site.yml]
+permissions:
+  contents: write
+jobs:
+  update-site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Apply and build
+        run: |
+          set -euo pipefail
+          test ! -e src/components/Sidebar.tsx || { echo "Already applied"; exit 1; }
+
+          cat > src/lib/hospital.ts <<'EOF_FILE'
+          // Hospital data used by the website, the chat and the management screens.
+          const photo = (id: string) => (w: number, h: number) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&crop=faces&w=${w}&h=${h}&q=75`;
+
+          export const photos = {
+            doctor: photo('1758691463582-11aea602cd4a'),
+            surgery: photo('1640876777002-badf6aee5bcc'),
+            checkup: photo('1631558556874-1d127211f574'),
+            consult: photo('1758691462126-2ee47c8bf9e7'),
+            booking: photo('1758691463384-771db2f192b3'),
+          };
+
+          export interface Doctor { name: string; role: string; care: string; branch: string; days: number[]; when: string; hours: string; fee: string; photo: (w: number, h: number) => string }
+          export const doctors: Doctor[] = [
+            { name: 'Dr. Sarah Jenkins', role: 'Cardiologist', care: 'Heart care', branch: 'Downtown General', days: [1, 2, 3, 4], when: 'Mon to Thu', hours: '9 AM - 3 PM', fee: '$150', photo: photo('1559839734-2b71ea197ec2') },
+            { name: 'Dr. Michael Chen', role: 'Pediatrician', care: 'Child care', branch: 'Downtown General', days: [1, 3, 5], when: 'Mon, Wed, Fri', hours: '10 AM - 5 PM', fee: '$100', photo: photo('1622902046580-2b47f47f5471') },
+            { name: 'Dr. Elena Rostova', role: 'Neurologist', care: 'Brain and nerves', branch: 'Westside Wellness', days: [1, 2, 4], when: 'Mon, Tue, Thu', hours: '11 AM - 4 PM', fee: '$200', photo: photo('1758691462651-611d730c5272') },
+            { name: 'Dr. James Wilson', role: 'General Physician', care: 'General care', branch: 'Westside Wellness', days: [1, 2, 3, 4, 5], when: 'Mon to Fri', hours: '8 AM - 12 PM', fee: '$80', photo: photo('1758691461516-7e716e0ca135') },
+          ];
+          export const branches = [
+            { name: 'Downtown General', address: '123 Health Ave, Downtown Core', phone: '(555) 100-2000', hours: 'Open 24/7', map: 'https://maps.google.com/?q=Downtown+General+Hospital' },
+            { name: 'Westside Wellness', address: '456 Care Blvd, Westside', phone: '(555) 300-4000', hours: '8 AM to 10 PM', map: 'https://maps.google.com/?q=Westside+Wellness+Hospital' },
+          ];
+
+          export type Status = 'pending' | 'confirmed' | 'completed' | 'cancelled';
+          export interface Booking { id: string; patientName: string; doctorName: string; branchName: string; appointmentDate: string; tokenNumber: string; userId: string; createdAt: string; status: Status }
+          export const statusStyle: Record<Status, string> = {
+            pending: 'bg-amber-100 text-amber-900', confirmed: 'bg-teal-100 text-teal-800', completed: 'bg-slate-200 text-slate-700', cancelled: 'bg-red-100 text-red-800',
+          };
+          export const isoDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          export const showDay = (iso: string) => new Date(iso + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+          export const worksOn = (d: Doctor, iso: string) => d.days.includes(new Date(iso + 'T12:00').getDay());
+          export const newBooking = (d: Doctor, patientName: string, appointmentDate: string, userId: string) => ({
+            patientName, doctorName: d.name, branchName: d.branch, appointmentDate, userId,
+            tokenNumber: `#HOSP-${1000 + Math.floor(Math.random() * 9000)}`, createdAt: new Date().toISOString(), status: 'pending' as Status,
+          });
+          EOF_FILE
+
+          cat > src/pages-version/answers.ts <<'EOF_FILE'
+          // Built-in assistant, used until a Gemini key is connected. Answers in English or Roman Urdu.
+          import { addDoc, collection } from 'firebase/firestore';
+          import { db } from '../lib/firebase';
+          import { Doctor, branches, doctors, isoDay, newBooking, showDay, worksOn } from '../lib/hospital';
+
+          type Two = [en: string, ur: string];
+          const NOTE: Two = [
+            '\n\n*This is general information, not a diagnosis. Please see a doctor for advice about your own health.*',
+            '\n\n*Ye aam maloomat hai, tashkhees nahi. Apni sehat ke liye doctor se zaroor milein.*',
+          ];
+
+          // words, specialist (index in doctors), English, Roman Urdu
+          const topics: [RegExp, number, string, string][] = [
+            [/fever|bukhar|bukhaar|temperature|बुखार|بخار/, 3,
+              '### Fever\n- Rest, drink plenty of fluids and wear light clothes.\n- Paracetamol can help. Follow the label, and ask a pharmacist about children.\n- **See a doctor soon** for a baby under 3 months, fever beyond 3 days, a stiff neck, a rash or confusion.',
+              '### Bukhar\n- Aaram karein, pani zyada piyein aur halke kapre pehnein.\n- Paracetamol madad kar sakti hai. Label ke mutabiq lein, bachon ke liye pharmacist se poochein.\n- **Jald doctor ko dikhayein** agar bacha 3 mahine se chhota ho, bukhar 3 din se zyada ho, gardan akri ho, jism par daane hon ya hosh theek na ho.'],
+            [/migraine|headache|head pain|sar ?dard|sir ?dard|sar me|सिर ?दर्द|سر درد/, 2,
+              '### Headache\n- Water, rest, regular meals and enough sleep often help.\n- **Get urgent help** for a sudden severe headache, or one with fever and stiff neck, weakness, confusion or a head injury.',
+              '### Sar dard\n- Pani, aaram, waqt par khana aur poori neend aksar madad karti hai.\n- **Foran madad lein** agar dard achanak aur bohat shadeed ho, ya sath bukhar aur akri gardan, kamzori, uljhan ya sar ki chot ho.'],
+            [/cough|\bcold\b|\bflu\b|sore throat|khansi|khaansi|zukam|nazla|gala|खांसी|जुकाम|کھانسی|نزلہ/, 3,
+              '### Cold, cough and sore throat\n- Rest and warm drinks help. Most colds clear up on their own.\n- Antibiotics do not work on viruses.\n- **See a doctor** for trouble breathing, coughing blood, or a cough beyond 3 weeks.',
+              '### Nazla, khansi aur gala\n- Aaram aur garam mashroob madad karte hain. Aksar nazla khud theek ho jata hai.\n- Antibiotic virus par asar nahi karti.\n- **Doctor ko dikhayein** agar saans mein mushkil ho, khansi mein khoon aaye, ya khansi 3 hafte se zyada rahe.'],
+            [/blood pressure|hypertension|\bbp\b|बीपी|بلڈ پریشر/, 0,
+              '### High blood pressure\n- It often has no symptoms, so check it regularly.\n- Less salt, daily walking, no smoking and a healthy weight help.\n- Do not stop prescribed medicine on your own.\n- **Emergency:** a very high reading with chest pain, breathlessness, weakness or trouble speaking.',
+              '### High blood pressure\n- Aksar koi alamat nahi hoti, is liye BP baqaidgi se check karein.\n- Kam namak, rozana walk, cigarette se parhez aur munasib wazan faida dete hain.\n- Doctor ki dawa khud band na karein.\n- **Emergency:** bohat zyada BP ke sath seene mein dard, saans phoolna, kamzori ya bolne mein mushkil.'],
+            [/diabet|sugar|शुगर|شوگر|ذیابیطس/, 3,
+              '### Diabetes\n- Common signs: strong thirst, passing urine often, tiredness, blurred vision.\n- A blood test confirms it.\n- Balanced meals, activity and medicine as prescribed keep it under control.\n- **Urgent:** confusion, vomiting with fast breathing, or fainting.',
+              '### Sugar (diabetes)\n- Aam alamaat: zyada pyaas, bar bar peshab, thakan, dhundla nazar aana.\n- Khoon ke test se pata chalta hai.\n- Mutawazan khana, walk aur doctor ki dawa se control rehti hai.\n- **Foran madad:** uljhan, ulti ke sath tez saans, ya behoshi.'],
+            [/stomach|diarr|vomit|loose motion|acidity|gas\b|\bpet\b|ulti|dast|qabz|constipation|पेट|پیٹ/, 3,
+              '### Stomach problems\n- Take small sips of water or ORS often, and eat plain food.\n- Avoid oily and spicy food until you feel better.\n- **See a doctor** for blood, severe pain, high fever, or signs of dehydration such as very little urine.',
+              '### Pet ki takleef\n- Pani ya ORS thora thora karke piyein aur saada khana khayein.\n- Behtar hone tak chikna aur masaledar khana na khayein.\n- **Doctor ko dikhayein** agar khoon aaye, dard shadeed ho, tez bukhar ho, ya peshab bohat kam ho.'],
+            [/back pain|joint|knee|kamar|ghutn|jor(on)? ka dard|कमर|کمر/, 3,
+              '### Back and joint pain\n- Keep moving gently, and use a warm pack.\n- Avoid heavy lifting for a few days.\n- **See a doctor** if there is numbness, leg weakness, fever, an injury, or loss of bladder control (urgent).',
+              '### Kamar aur joron ka dard\n- Halki harkat jari rakhein aur garam takor karein.\n- Chand din bhari cheez na uthayein.\n- **Doctor ko dikhayein** agar sunn ho, taang mein kamzori ho, bukhar ho ya chot lagi ho. Peshab par control na rahe to foran hospital jayein.'],
+            [/allerg|itch|rash|kharish|daane|एलर्जी|الرجی/, 3,
+              '### Allergy and itching\n- Avoid the trigger if you know it, and keep the skin cool.\n- An allergy tablet such as cetirizine may help. Ask a pharmacist first.\n- **Emergency:** swelling of the face or tongue, or trouble breathing.',
+              '### Allergy aur kharish\n- Jis cheez se allergy ho us se bachein aur jild ko thanda rakhein.\n- Cetirizine jaisi goli madad kar sakti hai, pehle pharmacist se poochein.\n- **Emergency:** chehre ya zuban ki soojan, ya saans mein mushkil.'],
+            [/asthma|wheez|\bdama\b|दमा|دمہ/, 3,
+              '### Asthma\n- Keep your reliever inhaler with you and avoid smoke and dust.\n- See a doctor if you need the reliever more often than usual.\n- **Emergency:** you cannot speak a full sentence, or the inhaler is not helping.',
+              '### Dama (asthma)\n- Apna inhaler sath rakhein, dhuein aur mitti se bachein.\n- Agar inhaler pehle se zyada lena par raha ho to doctor ko dikhayein.\n- **Emergency:** poora jumla na bol sakein, ya inhaler asar na kare.'],
+            [/stress|anxiety|anxious|depress|\bsad\b|pareshan|udaas|tension|तनाव|پریشان/, 3,
+              '### Stress and low mood\n- I am sorry it feels heavy. Talking to someone you trust can help.\n- Regular sleep, walking and less caffeine can ease stress.\n- If it lasts more than 2 weeks or affects daily life, please speak to a doctor.',
+              '### Pareshani aur udaasi\n- Afsos hai ke aap mushkil mein hain. Kisi bharose wale se baat karna madad karta hai.\n- Waqt par neend, walk aur kam chai coffee se tension kam hoti hai.\n- Agar 2 hafte se zyada rahe ya rozmarra kaam mutasir hon to doctor se baat karein.'],
+            [/sleep|insomnia|neend|नींद|نیند/, 3,
+              '### Sleep\n- Go to bed and wake up at the same time each day.\n- Stop screens and caffeine well before bed.\n- See a doctor if poor sleep lasts a month, or you snore loudly and feel sleepy all day.',
+              '### Neend\n- Roz aik hi waqt par soyein aur uthein.\n- Sone se pehle mobile aur chai coffee band kar dein.\n- Agar aik mahine tak neend kharab rahe, ya zor ke kharate aur din bhar neend aaye to doctor ko dikhayein.'],
+            [/pregnan|hamal|haamla|गर्भ|حمل/, 3,
+              '### Pregnancy\n- Have regular checkups, and ask your doctor before taking any medicine.\n- **Go to hospital now** for bleeding, severe pain, a severe headache with blurred vision, or if the baby moves less.',
+              '### Hamal\n- Baqaida checkup karwayein aur koi bhi dawa doctor se pooch kar lein.\n- **Foran hospital jayein** agar khoon aaye, shadeed dard ho, tez sar dard ke sath dhundla dikhe, ya bachay ki harkat kam ho.'],
+            [/dengue|malaria|ڈینگی|डेंगू/, 3,
+              '### Dengue and malaria\n- Both need a blood test, so see a doctor for fever after mosquito bites.\n- Drink plenty of fluids. **Avoid aspirin and ibuprofen** until dengue is ruled out.\n- **Emergency:** bleeding, severe belly pain, repeated vomiting or drowsiness.',
+              '### Dengue aur malaria\n- Dono ke liye khoon ka test zaroori hai, is liye machhar ke baad bukhar ho to doctor ko dikhayein.\n- Pani zyada piyein. Jab tak dengue na hone ka pata na chale, **aspirin aur ibuprofen na lein**.\n- **Emergency:** khoon aana, pet mein shadeed dard, bar bar ulti ya ghunoodgi.'],
+            [/vitamin|weak|tired|thakan|kamzori|कमजोरी|کمزوری/, 3,
+              '### Tiredness and vitamins\n- Common causes are poor sleep, stress, low iron and low vitamin D or B12.\n- A blood test can find the cause. Avoid high-dose supplements without advice.\n- See a doctor if it lasts more than 2 weeks, or you lose weight without trying.',
+              '### Kamzori aur vitamin\n- Aam wajuhat: kam neend, tension, khoon ki kami, vitamin D ya B12 ki kami.\n- Khoon ke test se wajah pata chalti hai. Bina mashware ke zyada taqat wale supplement na lein.\n- 2 hafte se zyada rahe ya wazan khud kam ho to doctor ko dikhayein.'],
+          ];
+
+          const medicines: [RegExp, string, string, string][] = [
+            [/paracetamol|panadol/, 'Paracetamol', 'for pain and fever. Many cold medicines also contain it, so do not take two together', 'dard aur bukhar ke liye. Nazle ki kai dawaon mein bhi hoti hai, dono sath na lein'],
+            [/ibuprofen|brufen/, 'Ibuprofen', 'for pain and swelling. Take with food. Not suitable for some people with ulcers, kidney disease or in pregnancy', 'dard aur soojan ke liye. Khane ke sath lein. Ulcer, gurday ki bimari ya hamal mein munasib nahi ho sakti'],
+            [/aspirin|disprin/, 'Aspirin', 'a blood thinner used for heart patients on a doctor\'s advice. Not for children', 'khoon patla karti hai, dil ke mareez doctor ke kehne par lete hain. Bachon ke liye nahi'],
+            [/amoxicillin|augmentin|azithromycin|antibiotic/, 'Antibiotics (Amoxicillin, Azithromycin)', 'for bacterial infections, by prescription. Finish the course your doctor gives', 'bacteria ke infection ke liye, sirf nuskhay par. Doctor ka diya hua course poora karein'],
+            [/metformin|glucophage/, 'Metformin', 'for type 2 diabetes, by prescription. Usually taken with meals', 'type 2 sugar ke liye, nuskhay par. Aam taur par khane ke sath li jati hai'],
+            [/atorvastatin|statin/, 'Atorvastatin', 'lowers cholesterol, by prescription. Tell your doctor about muscle pain', 'cholesterol kam karti hai, nuskhay par. Pathon mein dard ho to doctor ko batayein'],
+            [/lisinopril/, 'Lisinopril', 'for blood pressure, by prescription. Not for use in pregnancy', 'blood pressure ke liye, nuskhay par. Hamal mein istemal nahi hoti'],
+            [/cetirizine|loratadine/, 'Cetirizine and Loratadine', 'for allergies. Cetirizine can make some people sleepy', 'allergy ke liye. Cetirizine se kuch logon ko neend aati hai'],
+            [/albuterol|ventolin|inhaler/, 'Albuterol inhaler', 'opens the airways in asthma, by prescription', 'dame mein saans ki naali kholta hai, nuskhay par'],
+          ];
+
+          const who: [RegExp, number][] = [
+            [/jenkins|cardio|heart|\bdil\b|दिल|دل /, 0], [/\bchen\b|pediatric|child|\bkid|baby|bach|बच्च|بچ/, 1],
+            [/rostova|neuro|brain|nerve|dimagh|दिमाग|دماغ/, 2], [/wilson|general physician|\bgp\b/, 3],
+          ];
+          const doctorIn = (t: string) => { const w = who.find(([k]) => k.test(t.toLowerCase())); return w && doctors[w[1]]; };
+          const card = (d: Doctor, ur: boolean) => `**${d.name}**, ${d.role}\n- ${ur ? 'Din' : 'Days'}: ${d.when}, ${d.hours}\n- Branch: ${d.branch}\n- Fee: ${d.fee}`;
+          const table = (ur: boolean) => `| Doctor | ${ur ? 'Shoba' : 'Specialty'} | ${ur ? 'Din aur waqt' : 'Days and hours'} | Fee |\n|---|---|---|---|\n` + doctors.map((d) => `| ${d.name} | ${d.role} | ${d.when}, ${d.hours} | ${d.fee} |`).join('\n');
+
+          const ROMAN = /\b(hai|hain|kya|kia|kaise|kaisay|mujhe|mujhay|mera|meri|mere|ka|ki|ke|ko|se|nahi|nahin|aap|kab|kahan|kitni|kitna|karo|karna|chahiye|chahie|batao|bukhar|dard|dawa|dawai|salam|assalam|shukriya|kal|aaj|bachay|theek|raha|rahi|ho|hoon)\b/;
+          const URDU = /[\u0600-\u06ff\u0900-\u097f]/;
+
+          function dateIn(q: string): string | undefined {
+            const iso = q.match(/\d{4}-\d{2}-\d{2}/);
+            if (iso && !isNaN(+new Date(iso[0] + 'T12:00'))) return iso[0];
+            const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return isoDay(d); };
+            if (/day after|parson|parso/.test(q)) return day(2);
+            if (/tomorrow|\bkal\b|कल|کل/.test(q)) return day(1);
+            if (/today|\baaj\b|\baj\b|आज|آج/.test(q)) return day(0);
+            const names = [/sun|itwar/, /mon|peer|somwar/, /tue|mangal/, /wed|budh/, /thu|jumerat/, /fri|juma/, /sat|hafta/];
+            const i = names.findIndex((r) => r.test(q));
+            if (i >= 0) return day((i - new Date().getDay() + 7) % 7 || 7);
+          }
+
+          export async function hospitalAnswer(messages: { sender: string; text: string }[], attachment: any, userId: string): Promise<string> {
+            const said = (messages[messages.length - 1]?.text || '').trim();
+            const q = said.toLowerCase();
+            const past = messages.slice(0, -1);
+            const last = [...past].reverse().find((m) => m.sender === 'ai')?.text || '';
+            const inFlow = /Step [123] of 3/.test(last);
+            const ur = ROMAN.test(q) || URDU.test(q) || (inFlow && last.includes('Marhala'));
+            const say = (t: Two) => t[ur ? 1 : 0];
+
+            if (/suicid|kill myself|end my life|self.?harm|want to die|khud ?kushi|marna chaht|खुदकुशी|خودکشی/.test(q)) return say([
+              "I'm really sorry you are going through this, and I'm glad you said it. Are you safe right now?\n\n- If you are in danger, call your local emergency number (Pakistan: 1122 or 115).\n- Please call or sit with someone you trust, and tell them what you told me.\n- [findahelpline.com](https://findahelpline.com) lists free helplines in your country.",
+              'Mujhe afsos hai ke aap is takleef se guzar rahe hain, aur acha kiya ke bataya. Kya aap abhi mehfooz hain?\n\n- Agar khatra ho to foran 1122 ya 115 par call karein.\n- Kisi bharose wale ko abhi call karein ya un ke paas bethein, aur yehi baat batayein.\n- [findahelpline.com](https://findahelpline.com) par muft helpline mil sakti hai.']);
+            if (/chest pain|heart attack|\bstroke\b|can'?t breathe|cannot breathe|trouble breathing|difficulty breathing|unconscious|overdose|poison|severe bleeding|seizure|emergency|seen[ae] (mein|me|main|mai) dard|saans (nahi|nahin|mein|me|band)|behosh|zeher|सीने में दर्द|سینے میں درد/.test(q)) return say([
+              '### This may be an emergency\n**Call your local emergency number now** (Pakistan: 1122 or 115, USA: 911, Europe: 112) or go to the nearest emergency room. Do not drive yourself.',
+              '### Ye emergency ho sakti hai\n**Foran 1122 ya 115 par call karein** ya qareebi emergency mein jayein. Khud gari na chalayein.']);
+            if (attachment) return say(['I received your file. To read files and images, press **Connect AI** at the top and add a Gemini key.', 'File mil gayi. File ya tasveer parhne ke liye upar **Connect AI** dabayein aur Gemini key daalein.']);
+
+            // Booking: name, then doctor, then day
+            if (inFlow && /cancel|stop|rehne do|chhoro/.test(q)) return say(['Booking stopped. What else can I help with?', 'Booking rok di. Aur kya madad karoon?']);
+            if (inFlow && last.includes('Step 1 of 3')) return say([
+              `Step 2 of 3. Thank you, **${said.replace(/[*|]/g, '').slice(0, 50)}**. Which doctor would you like to see?\n\n${table(false)}`,
+              `Step 2 of 3 (Marhala 2). Shukriya, **${said.replace(/[*|]/g, '').slice(0, 50)}**. Kis doctor ko dikhana hai?\n\n${table(true)}`]);
+            if (inFlow && last.includes('Step 2 of 3')) {
+              const d = doctorIn(q);
+              const name = last.match(/\*\*(.+?)\*\*/)?.[1];
+              return d ? say([`Step 3 of 3. **${name}** will see **${d.name}**. Which day? The doctor works ${d.when}. You can type "tomorrow", "Monday" or a date like ${isoDay()}.`,
+                `Step 3 of 3 (Marhala 3). **${name}** ke liye **${d.name}**. Kis din aana hai? Doctor ${d.when} ko hote hain. "kal", "Monday" ya ${isoDay()} jaisi tareekh likhein.`])
+                : last;
+            }
+            if (inFlow) {
+              const [name, dn] = [...last.matchAll(/\*\*(.+?)\*\*/g)].map((m) => m[1]);
+              const d = doctors.find((x) => x.name === dn);
+              const date = dateIn(q);
+              if (d && (!date || date < isoDay() || !worksOn(d, date))) return say([
+                `Step 3 of 3. **${name}** will see **${d.name}**. That day is not available. The doctor works ${d.when}. Which day suits you?`,
+                `Step 3 of 3 (Marhala 3). **${name}** ke liye **${d.name}**. Us din doctor nahi hote. Doctor ${d.when} ko hote hain. Kaunsa din theek hai?`]);
+              if (d && date) {
+                const b = newBooking(d, name, date, userId);
+                await addDoc(collection(db, 'bookings'), b);
+                return say([`### Your visit is booked\n- Token: \`${b.tokenNumber}\`\n- Patient: ${name}\n- Doctor: ${d.name}\n- Day: ${showDay(date)}, ${d.hours}\n- Fee: ${d.fee}\n\nSee it in **My Appointments**. This is a demo hospital, so the token is not real.`,
+                  `### Booking ho gayi\n- Token: \`${b.tokenNumber}\`\n- Mareez: ${name}\n- Doctor: ${d.name}\n- Din: ${showDay(date)}, ${d.hours}\n- Fee: ${d.fee}\n\n**My Appointments** mein dekh sakte hain. Ye demo hospital hai, token asli nahi.`]);
+              }
+            }
+            if (/\bbook|appointment|token|queue|milna hai|number lag|अपॉइंटमेंट|اپائنٹمنٹ/.test(q)) return say(['Step 1 of 3. Sure, let us book it. What is the patient\'s full name?', 'Step 1 of 3 (Marhala 1). Zaroor. Mareez ka poora naam kya hai?']);
+
+            const med = medicines.filter(([k]) => k.test(q));
+            const hits = topics.filter(([k]) => k.test(q));
+            if (med.length) return med.map((m) => `- **${m[1]}**: ${ur ? m[3] : m[2]}.`).join('\n') + say(['\n\nAsk a doctor or pharmacist about the right dose for you.', '\n\nApni khuraak ke liye doctor ya pharmacist se poochein.']) + say(NOTE);
+            if (hits.length) {
+              const d = /child|\bkid|baby|bach|son\b|daughter|beta|beti|बच्च|بچ/.test(q) ? doctors[1] : doctors[hits[0][1]];
+              return hits.slice(0, 2).map((h) => (ur ? h[3] : h[2])).join('\n\n') + say([`\n\nYou can see **${d.name}** (${d.role}), ${d.when}. Type **book** to get a token.`, `\n\nAap **${d.name}** (${d.role}) ko dikha sakte hain, ${d.when}. Token ke liye **book** likhein.`]) + say(NOTE);
+            }
+
+            const named = doctorIn(q) || (/^(and |aur )?.{0,30}(fee|timing|time|when|kab|kitni|branch|where|kahan)/.test(q) && q.length < 40 ? doctorIn(last.match(/^\*\*(Dr\. .+?)\*\*/)?.[1] || '') : undefined);
+            if (named) return card(named, ur) + say(['\n\nType **book** to get a token.', '\n\nToken ke liye **book** likhein.']);
+            if (/doctor|\bdr\b|\bfee|timing|schedule|specialist|available|डॉक्टर|ڈاکٹر/.test(q)) return table(ur) + say(['\n\nType **book** to get a token.', '\n\nToken ke liye **book** likhein.']);
+            if (/branch|location|address|\bmap|where|kahan|hospital|contact|phone|अस्पताल|ہسپتال/.test(q)) return branches.map((b) => `**${b.name}**\n- ${b.address}\n- ${b.phone}\n- ${b.hours}\n- [${ur ? 'Naqsha kholein' : 'Open map'}](${b.map})`).join('\n\n');
+            if (/medicine|medication|pharmacy|tablet|drug|dawa|दवा|دوا/.test(q)) return say(['### Medicines at our pharmacy\n', '### Hamari pharmacy ki dawayein\n']) + medicines.map((m) => `- **${m[1]}**: ${(ur ? m[3] : m[2]).split('.')[0]}`).join('\n') + say(NOTE);
+            if (/thank|shukriya|jazak|शुक्रिया|شکریہ/.test(q)) return say(['You are welcome. Take care!', 'Koi baat nahi. Apna khayal rakhein!']);
+            if (/^(hi|hello|hey|salam|assalam|aoa|नमस्ते|سلام)/.test(q)) return say([
+              'Hello, I am Aurora. I can help with:\n- **Doctors**, timings and fees\n- **Booking** a visit\n- **Branches** and maps\n- **Medicines**\n- Symptoms such as fever, headache, cough, stomach pain or allergy',
+              'Walaikum salam, main Aurora hoon. Main in cheezon mein madad kar sakti hoon:\n- **Doctors**, waqt aur fee\n- Appointment **book** karna\n- **Branches** aur naqsha\n- **Dawayein**\n- Bukhar, sar dard, khansi, pet dard ya allergy jaisi alamaat']);
+            return say([
+              'I do not have a ready answer for that. I can help with doctors, booking, branches, medicines and common symptoms.\n\nFor any other question, press **Connect AI** at the top and add a Gemini key.',
+              'Is ka tayyar jawab mere paas nahi hai. Main doctors, booking, branches, dawaon aur aam alamaat mein madad kar sakti hoon.\n\nBaqi har sawal ke liye upar **Connect AI** dabayein aur Gemini key daalein.']);
+          }
+          EOF_FILE
+
+          cat > src/components/Sidebar.tsx <<'EOF_FILE'
+          import React, { useState } from 'react';
+          import { CalendarCheck, CircleHelp, HeartPulse, Home, LayoutDashboard, Mail, Menu, MessageCircle, Stethoscope, Tag, UserRound, X } from 'lucide-react';
+          import { ActiveTab, UserProfile } from '../types';
+
+          interface Props { user: UserProfile | null; activeTab: ActiveTab; onTab: (tab: ActiveTab) => void }
+
+          // Left menu for the chat, appointments, account and management pages.
+          export default function Sidebar({ user, activeTab, onTab }: Props) {
+            const [open, setOpen] = useState(false);
+            const go = (tab: ActiveTab, id?: string) => {
+              setOpen(false);
+              onTab(tab);
+              if (id) setTimeout(() => document.getElementById(id)?.scrollIntoView(), 80);
+              else window.scrollTo(0, 0);
+            };
+            const items: [any, string, ActiveTab, string?][] = [
+              [Home, 'Home', 'landing'],
+              [MessageCircle, 'Chat Assistant', 'chat'],
+              [CalendarCheck, 'My Appointments', 'appointments'],
+              ...(user?.role === 'admin' ? [[LayoutDashboard, 'Management', 'admin'] as [any, string, ActiveTab]] : []),
+              [HeartPulse, 'Services', 'landing', 'services'],
+              [Stethoscope, 'Doctors', 'landing', 'doctors'],
+              [Tag, 'Plans', 'landing', 'pricing-section'],
+              [CircleHelp, 'FAQs', 'landing', 'faq-section'],
+              [Mail, 'Contact', 'landing', 'contact-section'],
+            ];
+            const logo = (
+              <button onClick={() => go('landing')} className="brand flex items-center gap-2.5 text-lg font-bold text-slate-900">
+                <span className="w-9 h-9 rounded-xl bg-teal-600 text-white grid place-items-center"><HeartPulse className="w-5 h-5" /></span>Healthcare Bot
+              </button>
+            );
+            return (
+              <>
+                <div className="lg:hidden fixed inset-x-0 top-0 h-14 z-40 bg-white border-b border-slate-200 px-4 flex items-center justify-between">
+                  {logo}
+                  <button onClick={() => setOpen(true)} aria-label="Menu" className="w-11 h-11 grid place-items-center text-slate-700"><Menu /></button>
+                </div>
+                {open && <div className="lg:hidden fixed inset-0 z-40 bg-slate-900/50" onClick={() => setOpen(false)} />}
+                <aside id="sidebar" className={`fixed inset-y-0 left-0 z-50 w-72 bg-white border-r border-slate-200 flex flex-col transition-transform lg:translate-x-0 lg:visible ${open ? '' : '-translate-x-full invisible'}`}>
+                  <div className="h-16 shrink-0 px-5 flex items-center justify-between">
+                    {logo}
+                    <button onClick={() => setOpen(false)} aria-label="Close menu" className="lg:hidden text-slate-500"><X /></button>
+                  </div>
+                  <nav className="px-3 pb-3 shrink-0">
+                    {items.map(([Icon, name, tab, id]) => {
+                      const on = tab === activeTab && !id;
+                      return (
+                        <button key={name} onClick={() => go(tab, id)} aria-current={on ? 'page' : undefined}
+                          className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-[15px] ${on ? 'bg-teal-600 text-white font-semibold' : 'text-slate-600 hover:bg-teal-50 hover:text-teal-800'}`}>
+                          <Icon className="w-5 h-5 shrink-0" />{name}
+                        </button>
+                      );
+                    })}
+                  </nav>
+                  <div id="sidebar-slot" className="flex-1 min-h-0 flex flex-col border-t border-slate-200 empty:border-0" onClick={(e) => { if ((e.target as HTMLElement).closest('[data-close]')) setOpen(false); }} />
+                  <button id="nav-profile-btn" onClick={() => go('profile')} className="shrink-0 border-t border-slate-200 p-4 flex items-center gap-3 text-left hover:bg-teal-50">
+                    <span className="w-10 h-10 rounded-full bg-teal-100 text-teal-800 grid place-items-center font-bold">{user ? (user.displayName || 'US').slice(0, 2).toUpperCase() : <UserRound className="w-5 h-5" />}</span>
+                    <span className="min-w-0"><span className="block font-semibold text-slate-900 truncate">{user ? user.displayName : 'Sign In'}</span><span className="block text-sm text-slate-500 truncate">{user ? user.email : 'Save chats and bookings'}</span></span>
+                  </button>
+                </aside>
+              </>
+            );
+          }
+          EOF_FILE
+
+          cat > src/components/Appointments.tsx <<'EOF_FILE'
+          import React, { useEffect, useState } from 'react';
+          import { collection, doc, onSnapshot, updateDoc } from 'firebase/firestore';
+          import { db } from '../lib/firebase';
+          import { isPages } from '../pages-version/api';
+          import { Booking, doctors, showDay, statusStyle } from '../lib/hospital';
+          import { UserProfile } from '../types';
+
+          export default function Appointments({ user, onBook }: { user: UserProfile | null; onBook: () => void }) {
+            const [list, setList] = useState<Booking[]>([]);
+            useEffect(() => onSnapshot(collection(db, 'bookings'), (s: any) => {
+              const rows: Booking[] = [];
+              s.forEach((d: any) => rows.push({ id: d.id, ...d.data() }));
+              setList(rows.filter((b) => b.userId === user?.uid || (isPages && b.userId === 'anonymous')).sort((a, b) => b.appointmentDate.localeCompare(a.appointmentDate)));
+            }), [user]);
+            return (
+              <div id="appointments" className="min-h-dvh bg-teal-50 p-4 sm:p-8">
+                <div className="max-w-4xl mx-auto">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <h1 className="text-3xl font-bold text-slate-900">My appointments</h1>
+                    <button onClick={onBook} className="h-11 px-6 rounded-full bg-teal-600 hover:bg-teal-700 text-white font-semibold">Book a visit</button>
+                  </div>
+                  {list.length === 0 && <p className="mt-8 bg-white rounded-2xl p-8 text-center">You have no appointments yet. Book a visit and your token will show here.</p>}
+                  <ul className="mt-8 grid gap-4">
+                    {list.map((b) => {
+                      const d = doctors.find((x) => x.name === b.doctorName);
+                      return (
+                        <li key={b.id} className="bg-white rounded-2xl p-4 sm:p-5 flex flex-wrap items-center gap-4">
+                          {d && <img src={d.photo(120, 120)} alt="" className="w-16 h-16 rounded-2xl object-cover bg-teal-100" />}
+                          <div className="grow min-w-48">
+                            <p className="text-lg font-bold text-slate-900">{b.doctorName}</p>
+                            <p>{showDay(b.appointmentDate)}{d && `, ${d.hours}`}</p>
+                            <p className="text-sm">{b.patientName}, {b.branchName}</p>
+                          </div>
+                          <p className="text-xl font-bold text-teal-700">{b.tokenNumber}</p>
+                          <span className={`px-3 py-1 rounded-full text-sm font-semibold capitalize ${statusStyle[b.status]}`}>{b.status}</span>
+                          {(b.status === 'pending' || b.status === 'confirmed') && <button onClick={() => updateDoc(doc(db, 'bookings', b.id), { status: 'cancelled' })} className="text-red-700 font-semibold underline">Cancel</button>}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              </div>
+            );
+          }
+          EOF_FILE
+
+          cat > src/components/AdminDashboard.tsx <<'EOF_FILE'
+          import React, { useEffect, useState } from 'react';
+          import { CalendarCheck, Clock, Mail, Search, Users } from 'lucide-react';
+          import { addDoc, collection, deleteDoc, doc, onSnapshot, updateDoc } from 'firebase/firestore';
+          import { db } from '../lib/firebase';
+          import { Booking, Status, doctors, isoDay, newBooking, showDay, statusStyle, worksOn } from '../lib/hospital';
+          import { SupportTicket, UserProfile } from '../types';
+
+          function useList<T>(name: string): T[] {
+            const [rows, setRows] = useState<T[]>([]);
+            useEffect(() => onSnapshot(collection(db, name), (s: any) => {
+              const list: any[] = [];
+              s.forEach((d: any) => list.push({ ...d.data(), id: d.id }));
+              setRows(list);
+            }), [name]);
+            return rows;
+          }
+
+          const tabs = ['Overview', 'Appointments', 'Patients', 'Doctors', 'Messages'] as const;
+          const card = 'bg-white rounded-2xl border border-slate-200';
+          const small = 'px-3 h-9 rounded-full text-sm font-semibold';
+          const input = 'h-11 px-4 rounded-xl border border-slate-300 bg-white text-slate-900';
+
+          export default function AdminDashboard() {
+            const [tab, setTab] = useState<(typeof tabs)[number]>('Overview');
+            const [find, setFind] = useState('');
+            const [status, setStatus] = useState('all');
+            const [form, setForm] = useState({ name: '', doctor: doctors[0].name, date: '' });
+            const [formError, setFormError] = useState('');
+            const bookings = useList<Booking>('bookings').sort((a, b) => a.appointmentDate.localeCompare(b.appointmentDate));
+            const patients = useList<UserProfile & { id: string }>('users');
+            const messages = useList<SupportTicket>('tickets').sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+            const today = isoDay();
+            const live = bookings.filter((b) => b.status !== 'cancelled');
+            const next = live.filter((b) => b.appointmentDate >= today && b.status !== 'completed');
+            const has = (...t: (string | undefined)[]) => t.join(' ').toLowerCase().includes(find.toLowerCase());
+            const setBooking = (b: Booking, s: Status) => updateDoc(doc(db, 'bookings', b.id), { status: s });
+            const most = Math.max(1, ...doctors.map((d) => live.filter((b) => b.doctorName === d.name).length));
+
+            const add = async (e: React.FormEvent) => {
+              e.preventDefault();
+              const d = doctors.find((x) => x.name === form.doctor)!;
+              if (!worksOn(d, form.date)) return setFormError(`${d.name} works ${d.when}. Please choose one of those days.`);
+              await addDoc(collection(db, 'bookings'), { ...newBooking(d, form.name, form.date, 'desk'), status: 'confirmed' });
+              setForm({ ...form, name: '', date: '' });
+              setFormError('');
+            };
+
+            const rows = (list: Booking[], empty: string) => (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[46rem] text-left text-[15px]">
+                  <thead className="text-sm text-slate-500"><tr>{['Token', 'Patient', 'Doctor', 'Date', 'Status', 'Action'].map((h) => <th key={h} className="px-5 py-3 font-semibold">{h}</th>)}</tr></thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {list.length === 0 && <tr><td colSpan={6} className="px-5 py-10 text-center">{empty}</td></tr>}
+                    {list.map((b) => (
+                      <tr key={b.id}>
+                        <td className="px-5 py-3 font-bold text-teal-700 whitespace-nowrap">{b.tokenNumber}</td>
+                        <td className="px-5 py-3 font-semibold text-slate-900">{b.patientName}</td>
+                        <td className="px-5 py-3">{b.doctorName}</td>
+                        <td className="px-5 py-3 whitespace-nowrap">{showDay(b.appointmentDate)}</td>
+                        <td className="px-5 py-3"><span className={`px-3 py-1 rounded-full text-sm font-semibold capitalize ${statusStyle[b.status]}`}>{b.status}</span></td>
+                        <td className="px-5 py-3 whitespace-nowrap">
+                          {b.status === 'pending' && <button onClick={() => setBooking(b, 'confirmed')} className={`${small} bg-teal-600 hover:bg-teal-700 text-white mr-2`}>Confirm</button>}
+                          {b.status === 'confirmed' && <button onClick={() => setBooking(b, 'completed')} className={`${small} bg-teal-100 hover:bg-teal-200 text-teal-800 mr-2`}>Complete</button>}
+                          {(b.status === 'pending' || b.status === 'confirmed') && <button onClick={() => setBooking(b, 'cancelled')} className={`${small} text-red-700 hover:bg-red-50`}>Cancel</button>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+
+            return (
+              <div id="admin-dashboard" className="min-h-dvh bg-teal-50 p-4 sm:p-8">
+                <div className="max-w-6xl mx-auto">
+                  <h1 className="text-3xl font-bold text-slate-900">Hospital management</h1>
+                  <div className="mt-5 flex gap-1 overflow-x-auto border-b border-slate-300" role="tablist">
+                    {tabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setFind(''); }} className={`px-4 py-3 font-semibold whitespace-nowrap border-b-3 ${tab === t ? 'border-teal-600 text-teal-800' : 'border-transparent text-slate-600 hover:text-teal-700'}`}>{t}</button>)}
+                  </div>
+
+                  {tab === 'Overview' && (
+                    <div className="mt-6 grid gap-5 *:min-w-0">
+                      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                        {([[CalendarCheck, 'Visits today', live.filter((b) => b.appointmentDate === today).length], [Clock, 'Waiting to confirm', bookings.filter((b) => b.status === 'pending').length], [Users, 'Patients', patients.length], [Mail, 'Open messages', messages.filter((m) => m.status === 'open').length]] as [any, string, number][]).map(([Icon, name, n], i) => (
+                          <div key={name} className={`rounded-2xl p-5 ${['bg-teal-500 text-white', 'bg-lime-300 text-teal-950', 'bg-white text-slate-900', 'bg-teal-900 text-white'][i]}`}><Icon className="w-6 h-6" /><p className="mt-5 text-4xl font-bold">{n}</p><p>{name}</p></div>
+                        ))}
+                      </div>
+                      <div className="grid xl:grid-cols-[18rem_1fr] gap-5 *:min-w-0">
+                        <div className={`${card} p-5`}>
+                          <h2 className="text-lg font-bold text-slate-900">Bookings by doctor</h2>
+                          {doctors.map((d) => { const n = live.filter((b) => b.doctorName === d.name).length; return <div key={d.name} className="mt-4"><p className="flex justify-between"><span>{d.name}</span><b className="text-slate-900">{n}</b></p><div className="mt-1.5 h-2.5 rounded-full bg-teal-100"><div className="h-full rounded-full bg-teal-500" style={{ width: `${(n / most) * 100}%` }} /></div></div>; })}
+                        </div>
+                        <div className={card}><h2 className="p-5 pb-2 text-lg font-bold text-slate-900">Coming up</h2>{rows(next.slice(0, 6), 'No visits are booked.')}</div>
+                      </div>
+                    </div>
+                  )}
+
+                  {tab === 'Appointments' && (
+                    <div className="mt-6 grid gap-5 *:min-w-0">
+                      <form onSubmit={add} className={`${card} p-5 flex flex-wrap items-end gap-3`}>
+                        <label className="grow text-sm font-semibold text-slate-700">Patient name<input id="desk-name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={`${input} mt-1 w-full`} /></label>
+                        <label className="grow text-sm font-semibold text-slate-700">Doctor<select id="desk-doctor" value={form.doctor} onChange={(e) => setForm({ ...form, doctor: e.target.value })} className={`${input} mt-1 w-full`}>{doctors.map((d) => <option key={d.name}>{d.name}</option>)}</select></label>
+                        <label className="grow text-sm font-semibold text-slate-700">Date<input id="desk-date" type="date" required min={today} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className={`${input} mt-1 w-full`} /></label>
+                        <button className="h-11 px-6 rounded-full bg-teal-600 hover:bg-teal-700 text-white font-semibold">Add appointment</button>
+                        {formError && <p role="alert" className="w-full text-red-700">{formError}</p>}
+                      </form>
+                      <div className={card}>
+                        <div className="p-5 flex flex-wrap gap-3">
+                          <label className="relative grow"><Search className="absolute left-3 top-3 w-5 h-5 text-slate-400" /><input aria-label="Search appointments" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search patient, doctor or token" className={`${input} pl-10 w-full`} /></label>
+                          <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className={input}><option value="all">All statuses</option>{Object.keys(statusStyle).map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}</select>
+                        </div>
+                        {rows(bookings.filter((b) => (status === 'all' || b.status === status) && has(b.patientName, b.doctorName, b.tokenNumber)), 'No appointments found.')}
+                      </div>
+                    </div>
+                  )}
+
+                  {tab === 'Patients' && (
+                    <div className={`${card} mt-6`}>
+                      <div className="p-5"><input aria-label="Search patients" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search name or email" className={`${input} w-full`} /></div>
+                      <ul className="divide-y divide-slate-100">
+                        {patients.filter((p) => has(p.displayName, p.email)).map((p) => (
+                          <li key={p.id} className="px-5 py-4 flex flex-wrap items-center gap-x-6 gap-y-2">
+                            <span className="grow min-w-48"><b className="block text-slate-900">{p.displayName}</b>{p.email}</span>
+                            <span>{bookings.filter((b) => b.userId === p.id).length} visits</span><span>{p.apiUsageCount || 0} questions</span>
+                            <button onClick={() => updateDoc(doc(db, 'users', p.id), { isPremium: !p.isPremium })} className={`${small} ${p.isPremium ? 'bg-lime-300 text-teal-950' : 'bg-slate-100 text-slate-700'}`}>{p.isPremium ? 'Professional' : 'Free'}</button>
+                          </li>
+                        ))}
+                        {patients.length === 0 && <li className="p-10 text-center">No patients have signed up yet.</li>}
+                      </ul>
+                    </div>
+                  )}
+
+                  {tab === 'Doctors' && (
+                    <div className="mt-6 grid sm:grid-cols-2 gap-5">
+                      {doctors.map((d) => (
+                        <div key={d.name} className={`${card} p-5 flex gap-5`}>
+                          <img src={d.photo(200, 240)} alt={d.name} className="w-24 h-28 rounded-2xl object-cover bg-teal-100" />
+                          <div><h2 className="text-lg font-bold text-slate-900">{d.name}</h2><p className="text-teal-700 font-semibold">{d.role}</p><p className="mt-1">{d.when}, {d.hours}<br />{d.branch}, {d.fee}</p><p className="mt-1 font-semibold text-slate-900">Upcoming visits: {next.filter((b) => b.doctorName === d.name).length}</p></div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {tab === 'Messages' && (
+                    <ul className="mt-6 grid gap-4">
+                      {messages.length === 0 && <li className={`${card} p-10 text-center`}>No messages yet.</li>}
+                      {messages.map((m) => (
+                        <li key={m.id} className={`${card} p-5`}>
+                          <p className="flex flex-wrap justify-between gap-2"><b className="text-slate-900">{m.email}</b><span>{new Date(m.createdAt).toLocaleString('en-GB')}</span></p>
+                          <p className="mt-2 whitespace-pre-wrap">{m.message}</p>
+                          <div className="mt-3 flex gap-2">
+                            <button onClick={() => updateDoc(doc(db, 'tickets', m.id), { status: m.status === 'open' ? 'closed' : 'open' })} className={`${small} bg-teal-100 text-teal-800`}>{m.status === 'open' ? 'Mark as done' : 'Open again'}</button>
+                            <button onClick={() => { if (window.confirm('Delete this message?')) deleteDoc(doc(db, 'tickets', m.id)); }} className={`${small} text-red-700`}>Delete</button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            );
+          }
+          EOF_FILE
+
+          cat > src/components/LandingPage.tsx <<'EOF_FILE'
+          import React, { useState } from 'react';
+          import { ArrowRight, Brain, Building2, CalendarCheck, Check, Clock, HeartPulse, MapPin, MessageCircle, Baby, Pill, Search, Stethoscope } from 'lucide-react';
+          import { ActiveTab, UserProfile } from '../types';
+          import { collection, addDoc } from 'firebase/firestore';
+          import { db } from '../lib/firebase';
+          import { branches, doctors, isoDay, newBooking, photos, showDay, worksOn } from '../lib/hospital';
+
+          const services = [
+            { icon: MessageCircle, title: 'Ask Aurora', text: 'Chat about symptoms, medicines and timings in English or Roman Urdu.' },
+            { icon: Stethoscope, title: 'Doctor specialists', text: 'Heart, child, brain and general care, with clear fees.' },
+            { icon: Building2, title: 'Two branches', text: 'Downtown is open day and night. Westside is open 8 AM to 10 PM.' },
+            { icon: Pill, title: 'Pharmacy', text: 'See which medicines we keep and which need a prescription.' },
+          ];
+          const steps = [
+            ['Choose a doctor', 'Search by specialty or branch and compare fees.'],
+            ['Pick a day', 'The form only accepts days when your doctor works.'],
+            ['Get your token', 'Your queue number appears straight away.'],
+            ['Track the visit', 'See or cancel it any time in My Appointments.'],
+          ];
+          const plans = [
+            { name: 'Free', price: '$0', points: ['Chat with Aurora', 'Doctor and medicine search', 'Booking tokens', 'Export chats as PDF'] },
+            { name: 'Professional', price: '$19', points: ['Everything in Free', 'Web search in AI answers', 'Image tools in the server version'] },
+          ];
+          const faqs = [
+            ['Does this replace a doctor?', 'No. It gives general information only. Always speak to a doctor about your own health, and call your local emergency number in an emergency.'],
+            ['Where is my data saved?', 'On this website your account, bookings and chats stay in your own browser. If you connect Gemini AI, your messages are sent to Google to get answers. Please do not enter private medical records.'],
+            ['Do I need a Gemini key?', 'No. Aurora answers hospital questions and common symptoms without one. A key is only needed for open questions and for reading files or images.'],
+            ['Are the doctors and tokens real?', 'No. This is a demo hospital. The photos show models from Unsplash, not real staff.'],
+          ];
+          const careIcons = [HeartPulse, Baby, Brain, Stethoscope];
+
+          const Ring = ({ c }: { c: string }) => <span aria-hidden className={`absolute w-6 h-6 rounded-full border-4 border-teal-500 ${c}`} />;
+          const Cross = ({ c }: { c: string }) => <span aria-hidden className={`absolute text-3xl leading-none font-light text-teal-600 ${c}`}>×</span>;
+
+          interface Props { onNavigate: (tab: ActiveTab) => void; currentUser: UserProfile | null }
+
+          export default function LandingPage({ onNavigate, currentUser }: Props) {
+            const [role, setRole] = useState('');
+            const [branch, setBranch] = useState('');
+            const [form, setForm] = useState({ name: currentUser?.displayName || '', doctor: doctors[0].name, date: '' });
+            const [token, setToken] = useState('');
+            const [bookError, setBookError] = useState('');
+            const [email, setEmail] = useState(currentUser?.email || '');
+            const [message, setMessage] = useState('');
+            const [sent, setSent] = useState('');
+
+            const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+            const shown = doctors.filter((d) => (!role || d.role === role) && (!branch || d.branch === branch));
+            const chosen = doctors.find((d) => d.name === form.doctor)!;
+            const choose = (name: string) => { setForm({ ...form, doctor: name }); setToken(''); setBookError(''); go('book'); };
+
+            const book = async (e: React.FormEvent) => {
+              e.preventDefault();
+              if (!worksOn(chosen, form.date)) return setBookError(`${chosen.name} works ${chosen.when}. Please choose one of those days.`);
+              try {
+                const b = newBooking(chosen, form.name, form.date, currentUser?.uid || 'anonymous');
+                await addDoc(collection(db, 'bookings'), b);
+                setBookError('');
+                setToken(b.tokenNumber);
+              } catch { setBookError('Your booking could not be saved. Please try again.'); }
+            };
+            const contact = async (e: React.FormEvent) => {
+              e.preventDefault();
+              try {
+                await addDoc(collection(db, 'tickets'), { userId: currentUser?.uid || 'anonymous', email, subject: 'Website message', message, status: 'open', createdAt: new Date().toISOString() });
+                setMessage('');
+                setSent('Saved. This demo keeps messages in your browser and does not email anyone.');
+              } catch { setSent('Your message could not be saved. Please try again.'); }
+            };
+
+            const field = 'mt-1.5 w-full h-12 px-4 rounded-xl border border-slate-300 bg-white text-slate-900 text-base';
+            const label = 'text-sm font-semibold text-slate-700';
+            const h2 = 'text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 text-balance';
+            const wrap = 'max-w-6xl mx-auto px-4 sm:px-6';
+            const main = 'rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold';
+
+            return (
+              <div id="landing-page" className="bg-white text-slate-600 text-base">
+                <section className="bg-linear-120 from-teal-100 via-white to-lime-100 overflow-hidden">
+                  <div className={`${wrap} py-12 lg:py-16 grid lg:grid-cols-2 gap-12 items-center`}>
+                    <div>
+                      <h1 className="text-[2.7rem] sm:text-6xl font-bold tracking-tight leading-[1.08] text-slate-900">Easily find<br />your <span className="text-teal-600">right doctor</span></h1>
+                      <p className="mt-5 text-lg max-w-md">Check timings and fees, book a visit, or ask Aurora, our AI assistant, about your symptoms.</p>
+                      <div className="mt-7 flex flex-wrap gap-3">
+                        <button onClick={() => go('book')} className={`${main} h-13 px-7`}>Book a visit</button>
+                        <button id="try-ai-btn" onClick={() => onNavigate('chat')} className="h-13 px-7 rounded-lg border-2 border-teal-600 text-teal-800 hover:bg-teal-50 font-semibold">Chat with Aurora</button>
+                      </div>
+                      <div className="mt-8 flex items-center gap-4">
+                        <div className="flex -space-x-3">{doctors.map((d) => <img key={d.name} src={d.photo(96, 96)} alt="" className="w-12 h-12 rounded-full border-3 border-white object-cover bg-teal-200" />)}</div>
+                        <p><b className="text-slate-900">4 specialists</b><br />at 2 branches</p>
+                      </div>
+                    </div>
+                    <div className="relative mx-auto w-full max-w-md aspect-square">
+                      <div className="absolute inset-3 translate-x-4 translate-y-4 border-2 border-dashed border-teal-500 rounded-[58%_42%_38%_62%/48%_56%_44%_52%]" />
+                      <div className="absolute inset-3 bg-teal-500 rounded-[58%_42%_38%_62%/48%_56%_44%_52%] overflow-hidden"><img src={photos.doctor(900, 900)} alt="Smiling doctor in a white coat" className="w-full h-full object-cover" /></div>
+                      <img src={doctors[2].photo(360, 360)} alt="Doctor at her desk" className="absolute -left-2 bottom-0 w-36 h-36 sm:w-44 sm:h-44 rounded-full border-8 border-white object-cover bg-teal-200" />
+                      <Ring c="top-6 left-2" /><Ring c="bottom-2 right-10" /><Cross c="top-0 right-6" /><Cross c="bottom-24 -right-1" />
+                    </div>
+                  </div>
+                </section>
+
+                <div className="bg-teal-500 text-white">
+                  <dl className={`${wrap} py-6 grid grid-cols-2 lg:grid-cols-4 gap-6 text-center`}>
+                    {[['4', 'Specialist doctors'], ['2', 'Hospital branches'], ['24/7', 'Downtown branch'], ['11', 'Medicines listed']].map(([n, t]) => <div key={t} className="flex flex-col-reverse"><dt className="font-semibold">{t}</dt><dd className="text-4xl font-bold">{n}</dd></div>)}
+                  </dl>
+                </div>
+
+                <section className={`${wrap} pt-16`}>
+                  <h2 className={`${h2} text-center`}>Find your <span className="text-teal-600">perfect doctor</span></h2>
+                  <form onSubmit={(e) => { e.preventDefault(); go('doctors'); }} className="mt-8 bg-white rounded-2xl shadow-xl shadow-teal-900/10 border border-teal-100 p-5 grid sm:grid-cols-[1fr_1fr_auto] gap-4 items-end">
+                    <label className={label}>Specialty<select id="find-role" value={role} onChange={(e) => setRole(e.target.value)} className={field}><option value="">Any specialty</option>{doctors.map((d) => <option key={d.role}>{d.role}</option>)}</select></label>
+                    <label className={label}>Hospital<select id="find-branch" value={branch} onChange={(e) => setBranch(e.target.value)} className={field}><option value="">Any branch</option>{branches.map((b) => <option key={b.name}>{b.name}</option>)}</select></label>
+                    <button className={`${main} h-12 px-7 flex items-center justify-center gap-2`}><Search className="w-5 h-5" />Find a doctor</button>
+                  </form>
+                </section>
+
+                <section id="services" className={`${wrap} py-20 scroll-mt-16 grid lg:grid-cols-2 gap-12 items-center`}>
+                  <div className="relative mr-4 mb-4"><div className="absolute inset-0 translate-x-4 translate-y-4 rounded-3xl rounded-br-[6rem] bg-teal-500" /><img src={photos.surgery(900, 1000)} alt="Surgeons at work in an operating room" loading="lazy" className="relative w-full aspect-[9/10] object-cover rounded-3xl rounded-br-[6rem] bg-teal-200" /></div>
+                  <div>
+                    <h2 className={h2}>Comprehensive <span className="text-teal-600">healthcare</span> services</h2>
+                    <ul className="mt-8 grid gap-4">
+                      {services.map(({ icon: Icon, title, text }, i) => (
+                        <li key={title} className={`flex gap-4 p-4 rounded-2xl ${i === 0 ? 'border-2 border-teal-500 shadow-lg shadow-teal-900/10' : ''}`}>
+                          <span className="w-14 h-14 shrink-0 rounded-full bg-teal-100 text-teal-700 grid place-items-center"><Icon className="w-7 h-7" /></span>
+                          <div><h3 className="text-lg font-bold text-slate-900">{title}</h3><p>{text}</p></div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </section>
+
+                <section className={wrap}>
+                  <div className="relative overflow-hidden rounded-3xl bg-teal-500 text-white grid md:grid-cols-2">
+                    <div className="p-8 sm:p-12"><h2 className="text-3xl sm:text-4xl font-bold leading-tight">Easy online appointment booking</h2><p className="mt-3 text-lg font-medium">No login needed. It takes less than a minute.</p><button onClick={() => go('book')} className="mt-6 h-12 px-6 rounded-lg bg-white text-teal-800 hover:bg-teal-50 font-semibold">Book now</button></div>
+                    <div className="relative h-72 md:h-auto"><div className="absolute -left-10 -top-10 w-[130%] aspect-square rounded-full bg-teal-700" /><img src={photos.booking(900, 700)} alt="Doctor waiting at his desk" loading="lazy" className="absolute inset-0 w-full h-full object-cover md:rounded-l-[10rem]" />
+                      <button onClick={() => onNavigate('chat')} className="absolute right-4 bottom-4 bg-white text-slate-900 rounded-2xl px-4 py-3 flex items-center gap-3 font-semibold shadow-lg"><MessageCircle className="w-6 h-6 text-teal-600" />Ask Aurora first</button></div>
+                  </div>
+                </section>
+
+                <section id="doctors" className={`${wrap} py-20 scroll-mt-16`}>
+                  <div className="flex flex-wrap items-end justify-between gap-4"><h2 className={h2}>Experts for <span className="text-teal-600">your health</span></h2>{(role || branch) && <button onClick={() => { setRole(''); setBranch(''); }} className="font-semibold text-teal-700 underline">Show all doctors</button>}</div>
+                  {shown.length === 0 && <p className="mt-8 bg-teal-50 rounded-2xl p-6">No doctor matches both choices. Try another branch or specialty.</p>}
+                  <div className="mt-10 grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                    {shown.map((d) => {
+                      const i = doctors.indexOf(d);
+                      const Icon = careIcons[i];
+                      return (
+                        <article key={d.name} className={`relative overflow-hidden rounded-2xl border-2 bg-white flex flex-col ${i % 2 ? 'border-amber-400' : 'border-teal-500'}`}>
+                          <img src={d.photo(500, 520)} alt={`${d.name}, ${d.role}`} loading="lazy" className="w-full aspect-[1/1.04] object-cover bg-teal-100" />
+                          <span className={`absolute left-0 top-0 w-24 h-24 [clip-path:polygon(0_0,100%_0,0_100%)] ${i % 2 ? 'bg-amber-400 text-teal-950' : 'bg-teal-500 text-white'}`}><Icon className="m-3 w-8 h-8" /></span>
+                          <div className="p-5 flex flex-col grow">
+                            <h3 className="text-lg font-bold text-slate-900">{d.name}</h3><p className="text-teal-700 font-semibold">{d.role}</p>
+                            <p className="mt-2 text-[15px]">{d.when}, {d.hours}<br />{d.branch}</p>
+                            <div className="mt-auto pt-4 flex items-center justify-between"><b className="text-xl text-slate-900">{d.fee}</b><button onClick={() => choose(d.name)} className={`${main} h-11 px-5`}>Book</button></div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                <section className="bg-lime-50 py-20">
+                  <div className={wrap}>
+                    <h2 className={`${h2} text-center`}>Simple, clear and patient focused</h2>
+                    <img src={photos.checkup(1400, 620)} alt="Doctor checking a patient's blood pressure" loading="lazy" className="mt-10 w-full h-72 sm:h-[26rem] object-cover rounded-3xl bg-teal-200" />
+                    <ol className="-mt-16 relative px-3 sm:px-8 grid sm:grid-cols-2 lg:grid-cols-4 gap-4">{steps.map(([t, x], i) => <li key={t} className="bg-white rounded-2xl p-5 shadow-lg shadow-teal-900/10"><span className="text-teal-600 font-bold">{i + 1}</span><h3 className="mt-2 font-bold text-slate-900">{t}</h3><p className="mt-1 text-[15px]">{x}</p></li>)}</ol>
+                    <div className="mt-14 grid md:grid-cols-3 gap-5">
+                      <div className="rounded-3xl bg-lime-300 text-teal-950 p-7"><p className="flex items-center gap-3 text-xl font-bold"><Clock className="w-7 h-7" />Opening hours</p>{branches.map((b) => <p key={b.name} className="mt-5"><b>{b.name}</b><br />{b.hours}</p>)}</div>
+                      <div className="rounded-3xl bg-teal-500 text-white p-7"><p className="flex items-center gap-3 text-xl font-bold"><MapPin className="w-7 h-7" />Our locations</p>{branches.map((b) => <p key={b.name} className="mt-5 font-medium">{b.address}<br /><a href={b.map} target="_blank" rel="noreferrer" className="underline font-bold">Open map</a></p>)}</div>
+                      <div className="rounded-3xl bg-teal-900 text-white p-7 flex flex-col"><p className="flex items-center gap-3 text-xl font-bold"><CalendarCheck className="w-7 h-7" />Appointments</p><p className="mt-5">Book online, or call the front desk at {branches[0].phone}.</p><button onClick={() => go('book')} className="mt-auto self-start h-11 px-5 rounded-full bg-white text-teal-900 font-semibold">Request a visit</button></div>
+                    </div>
+                  </div>
+                </section>
+
+                <section id="book" className={`${wrap} py-20 scroll-mt-16 grid lg:grid-cols-2 gap-10 items-stretch`}>
+                  <div className="relative min-h-80 rounded-3xl overflow-hidden bg-teal-800"><img src={photos.consult(900, 1000)} alt="Doctor talking with a mother and child" loading="lazy" className="absolute inset-0 w-full h-full object-cover" /><div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-teal-950 to-transparent p-7 pt-28 text-white"><h2 className="text-3xl font-bold">Book your visit today</h2><p className="mt-2">{chosen.name} sees patients {chosen.when}, {chosen.hours}. Fee {chosen.fee}.</p></div></div>
+                  {token ? (
+                    <div role="status" className="self-center text-center py-10"><p className="font-semibold">Your token</p><p id="token" className="mt-2 text-5xl font-bold text-teal-600">{token}</p><p className="mt-4 text-lg">{form.name} with {chosen.name}<br />{showDay(form.date)}, {chosen.hours}</p><p className="mt-3 text-sm">Demo token. It is not sent to a real hospital.</p>
+                      <div className="mt-6 flex flex-wrap justify-center gap-3"><button onClick={() => onNavigate('appointments')} className={`${main} h-12 px-6`}>My appointments</button><button onClick={() => { setToken(''); setForm({ ...form, date: '' }); }} className="h-12 px-6 font-semibold text-teal-700 underline">Book another</button></div></div>
+                  ) : (
+                    <form onSubmit={book} className="self-center grid gap-5">
+                      <label className={label}>Patient name<input id="book-name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Enter full name" className={field} /></label>
+                      <label className={label}>Doctor<select id="book-doctor" value={form.doctor} onChange={(e) => setForm({ ...form, doctor: e.target.value })} className={field}>{doctors.map((d) => <option key={d.name} value={d.name}>{d.name}, {d.role}</option>)}</select></label>
+                      <label className={label}>Date<input id="book-date" type="date" required min={isoDay()} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className={field} /></label>
+                      {bookError && <p role="alert" className="text-red-700">{bookError}</p>}
+                      <button className={`${main} h-13`}>Send appointment</button>
+                    </form>
+                  )}
+                </section>
+
+                <section id="pricing-section" className={`${wrap} pb-20 scroll-mt-20`}>
+                  <h2 className={h2}>Plans</h2><p className="mt-2">Demo pricing. No payment is taken.</p>
+                  <div className="mt-8 grid md:grid-cols-2 gap-5">{plans.map((p, i) => (
+                    <div key={p.name} className={`rounded-3xl p-7 flex flex-col ${i ? 'bg-teal-100' : 'border-2 border-teal-100'}`}><h3 className="text-xl font-bold text-slate-900">{p.name}</h3><p className="mt-2 text-slate-900"><b className="text-5xl">{p.price}</b> per month</p><ul className="mt-5 mb-7 grid gap-2">{p.points.map((x) => <li key={x} className="flex gap-3"><Check className="w-5 h-5 mt-0.5 shrink-0 text-teal-600" />{x}</li>)}</ul><button onClick={() => onNavigate(i ? 'profile' : 'chat')} className={`mt-auto h-12 ${i ? main : 'rounded-lg border-2 border-teal-600 text-teal-800 hover:bg-teal-50 font-semibold'}`}>{i ? (currentUser?.isPremium ? 'Already active' : 'Try Professional') : 'Start for free'}</button></div>))}</div>
+                </section>
+
+                <section id="faq-section" className={`${wrap} pb-20 scroll-mt-20 grid lg:grid-cols-[1fr_2fr] gap-8`}>
+                  <h2 className={h2}>Common questions</h2>
+                  <div className="divide-y divide-slate-200 border-y border-slate-200">{faqs.map(([q, a], i) => <details key={q} open={i === 0} className="group py-5"><summary className="cursor-pointer list-none flex justify-between gap-4 text-lg font-semibold text-slate-900">{q}<ArrowRight className="w-5 h-5 mt-1 shrink-0 text-teal-600 transition-transform group-open:rotate-90" /></summary><p className="mt-3 max-w-2xl">{a}</p></details>)}</div>
+                </section>
+
+                <section id="contact-section" className="bg-linear-120 from-teal-100 via-white to-lime-100 py-16 scroll-mt-16">
+                  <div className={`${wrap} grid lg:grid-cols-[1fr_1.4fr] gap-10 items-center`}>
+                    <div><h2 className={h2}>Contact us</h2>{branches.map((b) => <p key={b.name} className="mt-5"><b className="text-slate-900">{b.name}</b><br />{b.address}<br />{b.phone}</p>)}</div>
+                    <form onSubmit={contact} className="bg-white rounded-3xl p-6 sm:p-8 grid gap-4 shadow-lg shadow-teal-900/10">
+                      <label className={label}>Email<input id="contact-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className={field} /></label>
+                      <label className={label}>Message<textarea id="contact-message" required rows={3} value={message} onChange={(e) => setMessage(e.target.value)} className={`${field} h-auto py-3`} /></label>
+                      <button className={`${main} h-12`}>Send message</button>{sent && <p role="status" className="text-teal-800">{sent}</p>}
+                    </form>
+                  </div>
+                </section>
+              </div>
+            );
+          }
+          EOF_FILE
+
+          cat > /tmp/edit.py <<'EOF_FILE'
+          import re
+
+          def read(p): return open(p, encoding="utf-8").read()
+          def write(p, s): open(p, "w", encoding="utf-8").write(s)
+          def edit(p, *pairs):
+              s = read(p)
+              for a, b in pairs:
+                  assert a in s, (p, a)
+                  s = s.replace(a, b)
+              write(p, s)
+          def cut(s, a, b, new):
+              i = s.index(a); j = s.index(b, i)
+              return s[:i] + new + s[j:]
+
+          edit("src/types.ts", ("'admin' | 'profile'", "'admin' | 'appointments' | 'profile'"))
+          edit("src/App.tsx",
+               ("import SiteHeader, {", "import Sidebar from './components/Sidebar';\nimport Appointments from './components/Appointments';\nimport SiteHeader, {"),
+               ("      <SiteHeader user={currentUser} activeTab={activeTab} onTab={navigateToTab} />", "      {activeTab === 'landing'\n        ? <SiteHeader user={currentUser} activeTab={activeTab} onTab={navigateToTab} />\n        : <Sidebar user={currentUser} activeTab={activeTab} onTab={navigateToTab} />}"),
+               ('<main className="flex-1">', "<main className={activeTab === 'landing' ? 'flex-1' : 'flex-1 pt-14 lg:pt-0 lg:pl-72'}>\n        {activeTab === 'appointments' && (\n          <Appointments user={currentUser} onBook={() => { navigateToTab('landing'); setTimeout(() => document.getElementById('book')?.scrollIntoView(), 80); }} />\n        )}"))
+          edit("src/components/SiteHeader.tsx", ("bg-teal-900 text-teal-50 text-sm", "bg-teal-600 text-white text-sm"), ("text-amber-300", "text-lime-300"),
+               ("      {user?.role === 'admin' &&", "      <button className={item(false)} onClick={() => tab('appointments')}>Appointments</button>\n      {user?.role === 'admin' &&"),
+               (">Admin</button>", ">Management</button>"), (">Chat Assistant</button>\n      {links", ">Chat</button>\n      {links"), ("px-3 py-2 rounded-full text-[15px]", "px-2.5 py-2 rounded-full text-[15px]"), ("  ['Services', 'services'],\n", "  ['Services', 'services'],\n"),
+               ("doctors and tokens are not real.", "doctors and tokens are not real. Photos: Unsplash."))
+
+          # Chat: history moves into the left menu, quick questions, model options only when AI is connected
+          p = "src/components/ChatInterface.tsx"
+          s = read(p)
+          s = cut(s, "      {/* SIDEBAR: CHAT HISTORY */}", "      {/* MAIN PANEL: CHAT WINDOW */}", """      {/* CHAT HISTORY, shown inside the left menu */}
+                {slot && createPortal(
+                  <>
+                    <div className="p-3 grid gap-2">
+                      <button data-close onClick={handleCreateNewSession} className="h-11 rounded-xl border-2 border-teal-600 text-teal-800 hover:bg-teal-50 font-semibold flex items-center justify-center gap-2"><Plus className="w-5 h-5" />New Consultation</button>
+                      <label className="relative"><Search className="absolute left-3 top-2.5 w-5 h-5 text-slate-400" /><input aria-label="Search chats" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search chats" className="w-full h-10 pl-10 pr-3 rounded-xl bg-slate-100 text-slate-900" /></label>
+                    </div>
+                    <ul className="flex-1 min-h-0 overflow-y-auto px-3 pb-3">
+                      {filteredSessions.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">Your chats will show here.</li>}
+                      {filteredSessions.map((s) => (
+                        <li key={s.id} className={`group flex items-center rounded-xl ${activeSessionId === s.id ? 'bg-teal-100 text-teal-900 font-semibold' : 'hover:bg-slate-100'}`}>
+                          <button data-close onClick={() => setActiveSessionId(s.id)} className="flex-1 min-w-0 truncate text-left px-3 py-2 text-[15px]">{s.title}</button>
+                          <button title="Pin" onClick={(e) => handleTogglePin(s, e)} className={`p-1 ${s.pinned ? 'text-teal-700' : 'text-slate-400'}`}><Pin className="w-4 h-4" /></button>
+                          <button title="Rename" onClick={() => handleRenameSession(s)} className="p-1 text-slate-400 hover:text-teal-700"><Edit2 className="w-4 h-4" /></button>
+                          <button title="Delete" onClick={(e) => handleDeleteSession(s, e)} className="p-1 mr-1 text-slate-400 hover:text-red-700"><Trash2 className="w-4 h-4" /></button>
+                        </li>
+                      ))}
+                    </ul>
+                  </>, slot)}
+
+          """)
+          for a, b in [
+              ("import ReactMarkdown from", "import { createPortal } from 'react-dom';\nimport ReactMarkdown from"),
+              ("  // Selection states\n", "  const [slot, setSlot] = useState<HTMLElement | null>(null);\n  useEffect(() => setSlot(document.getElementById('sidebar-slot')), []);\n\n  // Selection states\n"),
+              ("h-[calc(100vh-4rem)]", "h-[calc(100dvh-3.5rem)] lg:h-dvh"),
+              ("            {/* Model selector dropdown */}", "            {aiOn && <>\n            {/* Model selector dropdown */}"),
+              ("            {/* Dark/Light mode toggle */}", "            </>}\n\n            {/* Dark/Light mode toggle */}"),
+              ("Healthcare Companion AI</h2>", "Aurora, health assistant</h2>"), ("Welcome to Healthcare Companion AI", "Hello, I am Aurora"),
+              ("Access live hospital patient utilities below, or use the interactive chatbot directly to search medications, dosages, and ask medical informational questions.", "Ask about doctors, symptoms or medicines in English or Roman Urdu, or use the tools below."),
+              ("Ask about symptoms, drug dosages, summaries or translate terms...", "Ask in English or Roman Urdu"), ("HealthInfo AI is analyzing...", "Aurora is typing..."), ("HealthInfo AI Assistant", "Aurora"),
+              ('            <div className="flex items-end gap-2.5 relative">', """            <div className="flex gap-2 overflow-x-auto">
+                        {['Doctor timings', 'Book appointment', 'Mujhe bukhar hai', 'Branches', 'Medicines'].map((t) => (
+                          <button key={t} disabled={isTyping} onClick={() => handleSendMessage(t)} className="shrink-0 px-3.5 h-9 rounded-full border border-teal-300 dark:border-teal-700 text-sm font-semibold text-teal-800 dark:text-teal-200 hover:bg-teal-50 dark:hover:bg-teal-900">{t}</button>
+                        ))}
+                      </div>
+                      <div className="flex items-end gap-2.5 relative">"""),
+              # an edited question replaces the old one instead of being added twice
+              ("        if (foundTarget) {\n          await deleteDoc(doc(db, 'messages', d.id));\n        }\n        if (d.id === msg.id) {\n          foundTarget = true;\n        }", "        if (d.id === msg.id) foundTarget = true;\n        if (foundTarget) await deleteDoc(doc(db, 'messages', d.id));"),
+          ]:
+              assert a in s, a
+              s = s.replace(a, b)
+          s = re.sub(r"  const promptTemplates = \[.*?\n  \];", """  const promptTemplates = [
+              { title: "Find a doctor", text: "Which doctors are available and what are their fees?" },
+              { title: "Appointment", text: "Mujhe appointment book karni hai" },
+              { title: "Headache", text: "I have a headache since morning" },
+              { title: "Medicine", text: "Paracetamol kis liye hoti hai?" }
+            ];""", s, flags=re.S)
+          write(p, s)
+          edit("src/components/UserProfile.tsx", ("min-h-[calc(100vh-4rem)]", "min-h-dvh"), ("'System Sign In'", "'Sign in'"), ("'Access secure clinical charts & transcripts'", "'Save your chats and appointments'"))
+
+          # AI: signed-in user for bookings, today's date, reply language, clearer key error
+          edit("src/pages-version/api.ts",
+               ("return { text: hospitalAnswer(messages, attachment), sources: [] };", "{\n    const me = users().find((u) => u.token === localStorage.getItem('healthcare_auth_token'));\n    return { text: await hospitalAnswer(messages, attachment, me?.uid || 'anonymous'), sources: [] };\n  }"),
+               ("  let system = healthcareSystemInstruction;", "  let system = healthcareSystemInstruction + `\\n\\nYour name is Aurora. Today is ${new Date().toDateString()}. Reply in the language of the user's last message. If it is Roman Urdu, reply in simple Roman Urdu. Keep answers short. You cannot create bookings: ask the user to use the Book a visit form. For possible emergencies, first tell the user to call the local emergency number (Pakistan: 1122 or 115).`;"),
+               ("  } catch {\n    out = await gemini('gemini-flash-latest", "  } catch (e: any) {\n    if (/api key/i.test(e.message)) throw new Error('Your Gemini key is not valid. Press \"AI connected\" and add it again.');\n    out = await gemini('gemini-flash-latest"))
+
+          # Colors of the new design
+          s = read("src/index.css")
+          for n, c in {"50": "#effaf6", "100": "#d6f3e9", "200": "#aee6d3", "300": "#79d2b7", "400": "#46b997", "500": "#22997a", "600": "#137a60", "700": "#0f6350", "800": "#104f41", "900": "#123f36", "950": "#0a2822"}.items():
+              s, k = re.subn(r"--color-teal-%s: #\w+;" % n, "--color-teal-%s: %s;" % (n, c), s)
+              assert k == 1
+          write("src/index.css", s + "\n.prose td { white-space: nowrap; }\n")
+          EOF_FILE
+
+          python3 /tmp/edit.py
+          npm install --no-audit --no-fund
+          npx tsc --noEmit
+          rm -rf docs
+          npm run build:pages
+          touch docs/.nojekyll
+
+          git config user.name "$GITHUB_ACTOR"
+          git config user.email "$GITHUB_ACTOR@users.noreply.github.com"
+          git add -A
+          git commit -m "Add photos, left menu, hospital management and better assistant"
+          git push
