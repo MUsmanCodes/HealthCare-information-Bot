@@ -1,0 +1,6 @@
+{
+  "name": "Healthcare Information Bot",
+  "description": "An AI-powered, highly reliable medical and healthcare informational assistant with intelligent symptom review, document summarization, medical translations, and chat history.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
